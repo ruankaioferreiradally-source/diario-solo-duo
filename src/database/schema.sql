@@ -1,4 +1,3 @@
-
 -- DIARIO SOLO DUO - estrutura do banco PostgreSQL
 
 CREATE TABLE IF NOT EXISTS users (
@@ -11,7 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS players (
   id BIGSERIAL PRIMARY KEY,
-  discord_id VARCHAR(30) NOT NULL UNIQUE,
+  discord_id VARCHAR(30) NOT NULL,
   nickname VARCHAR(100),
   free_fire_id VARCHAR(30) UNIQUE,
   status VARCHAR(20) NOT NULL DEFAULT 'active',
@@ -27,6 +26,32 @@ ADD COLUMN IF NOT EXISTS free_fire_id VARCHAR(30);
 
 ALTER TABLE players
 ALTER COLUMN nickname DROP NOT NULL;
+
+-- Remove somente a restrição UNIQUE de players.discord_id
+-- Preserva todos os jogadores já cadastrados.
+DO $$
+DECLARE
+  constraint_name TEXT;
+BEGIN
+  FOR constraint_name IN
+    SELECT conname
+    FROM pg_constraint
+    WHERE conrelid = 'players'::regclass
+      AND contype = 'u'
+      AND conkey = ARRAY[(
+        SELECT attnum
+        FROM pg_attribute
+        WHERE attrelid = 'players'::regclass
+          AND attname = 'discord_id'
+          AND NOT attisdropped
+      )]::smallint[]
+  LOOP
+    EXECUTE format(
+      'ALTER TABLE players DROP CONSTRAINT %I',
+      constraint_name
+    );
+  END LOOP;
+END $$;
 
 -- Impede IDs do Free Fire duplicados
 CREATE UNIQUE INDEX IF NOT EXISTS idx_players_free_fire_id
