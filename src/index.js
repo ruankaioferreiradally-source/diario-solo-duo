@@ -64,7 +64,11 @@ const commands = [
       option.setName("id_free_fire")
         .setDescription("ID do Free Fire do jogador")
         .setRequired(true)
-    )
+    ),
+
+  new SlashCommandBuilder()
+    .setName("listar-jogadores")
+    .setDescription("Lista os jogadores cadastrados (somente administração)")
 ].map(command => command.toJSON());
 
 // INICIALIZAÇÃO
@@ -93,6 +97,69 @@ client.once("ready", async () => {
     console.error("Erro na inicialização:", error);
   }
 });
+
+// LISTAGEM PAGINADA
+async function createPlayersPage(requestedPage) {
+  const pageSize = 10;
+
+  const countResult = await pool.query(
+    "SELECT COUNT(*)::int AS total FROM players"
+  );
+
+  const total = countResult.rows[0].total;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(
+    Math.max(0, requestedPage),
+    totalPages - 1
+  );
+
+  const result = await pool.query(
+    `SELECT discord_id, free_fire_id, nickname, status
+     FROM players
+     ORDER BY id DESC
+     LIMIT $1 OFFSET $2`,
+    [pageSize, page * pageSize]
+  );
+
+  const embed = new EmbedBuilder()
+    .setColor("#2563EB")
+    .setTitle("📋 JOGADORES CADASTRADOS")
+    .setDescription(
+      total === 0
+        ? "Nenhum jogador cadastrado ainda."
+        : result.rows.map((player, index) =>
+            `**${page * pageSize + index + 1}. ${player.nickname || "Nick não informado"}**\n` +
+            `🆔 Free Fire: \`${player.free_fire_id || "Não informado"}\`\n` +
+            `👤 Discord: <@${player.discord_id}>\n` +
+            `📌 Status: ${player.status || "active"}`
+          ).join("\n\n")
+    )
+    .setFooter({
+      text: `Página ${page + 1}/${totalPages} • Total: ${total} jogador(es)`
+    })
+    .setTimestamp();
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`lista_jogadores_${page - 1}`)
+      .setLabel("Anterior")
+      .setEmoji("◀️")
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(page === 0 || total === 0),
+
+    new ButtonBuilder()
+      .setCustomId(`lista_jogadores_${page + 1}`)
+      .setLabel("Próxima")
+      .setEmoji("▶️")
+      .setStyle(ButtonStyle.Primary)
+      .setDisabled(page >= totalPages - 1 || total === 0)
+  );
+
+  return {
+    embeds: [embed],
+    components: [row]
+  };
+}
 
 // INTERAÇÕES
 client.on("interactionCreate", async interaction => {
@@ -323,10 +390,72 @@ client.on("interactionCreate", async interaction => {
           });
         }
       }
+
+      // LISTAR JOGADORES
+      if (interaction.commandName === "listar-jogadores") {
+        if (!interaction.memberPermissions?.has(
+          PermissionsBitField.Flags.ManageGuild
+        )) {
+          return interaction.reply({
+            content: "❌ Você não tem permissão para listar os jogadores.",
+            ephemeral: true
+          });
+        }
+
+        await interaction.deferReply({ ephemeral: true });
+
+        try {
+          return interaction.editReply(
+            await createPlayersPage(0)
+          );
+        } catch (error) {
+          console.error("Erro ao listar jogadores:", error);
+
+          return interaction.editReply({
+            content: "❌ Não foi possível carregar a lista de jogadores."
+          });
+        }
+      }
     }
 
     // BOTÕES
     if (interaction.isButton()) {
+
+      // PAGINAÇÃO DA LISTA DE JOGADORES
+      if (interaction.customId.startsWith("lista_jogadores_")) {
+        if (!interaction.memberPermissions?.has(
+          PermissionsBitField.Flags.ManageGuild
+        )) {
+          return interaction.reply({
+            content: "❌ Você não tem permissão para usar esta lista.",
+            ephemeral: true
+          });
+        }
+
+        const page = Number(
+          interaction.customId.replace("lista_jogadores_", "")
+        );
+
+        if (!Number.isInteger(page) || page < 0) {
+          return interaction.reply({
+            content: "❌ Página inválida.",
+            ephemeral: true
+          });
+        }
+
+        try {
+          return interaction.update(
+            await createPlayersPage(page)
+          );
+        } catch (error) {
+          console.error("Erro na paginação dos jogadores:", error);
+
+          return interaction.reply({
+            content: "❌ Não foi possível carregar esta página.",
+            ephemeral: true
+          });
+        }
+      }
 
       // ABRIR TICKET
       if (interaction.customId === "abrir_ticket") {
