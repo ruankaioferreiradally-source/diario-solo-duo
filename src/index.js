@@ -16,12 +16,12 @@ const {
 } = require("discord.js");
 
 const pool = require("./database/connection");
+const initializeDatabase = require("./database/init");
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds]
 });
 
-// COMANDOS DO BOT
 const commands = [
   new SlashCommandBuilder()
     .setName("painel")
@@ -43,27 +43,14 @@ const commands = [
     )
 ].map(command => command.toJSON());
 
-// BOT ONLINE
+// INICIALIZAÇÃO
 client.once("ready", async () => {
   console.log(`Bot conectado como ${client.user.tag}`);
 
-  // TESTE DO POSTGRESQL
   try {
-    const result = await pool.query(
-      "SELECT NOW() AS horario"
-    );
+    await initializeDatabase();
+    console.log("PostgreSQL conectado e estrutura verificada!");
 
-    console.log("PostgreSQL conectado com sucesso!");
-    console.log("Horário do banco:", result.rows[0].horario);
-  } catch (error) {
-    console.error(
-      "Erro ao conectar ao PostgreSQL:",
-      error.message
-    );
-  }
-
-  // REGISTRO DOS COMANDOS
-  try {
     const rest = new REST({ version: "10" })
       .setToken(process.env.DISCORD_TOKEN);
 
@@ -77,7 +64,7 @@ client.once("ready", async () => {
 
     console.log("Comandos registrados com sucesso!");
   } catch (error) {
-    console.error("Erro ao registrar comandos:", error);
+    console.error("Erro na inicialização:", error);
   }
 });
 
@@ -86,14 +73,12 @@ client.on("interactionCreate", async interaction => {
   try {
     if (interaction.isChatInputCommand()) {
 
-      // PAINEL DE SUPORTE
       if (interaction.commandName === "painel") {
         const embed = new EmbedBuilder()
           .setColor("#2563EB")
           .setTitle("🎫 DIÁRIO SOLO DUO")
           .setDescription(
-            "Precisa de ajuda?\n\n" +
-            "Clique no botão abaixo para abrir um ticket privado com nossa equipe."
+            "Precisa de ajuda?\n\nClique no botão abaixo para abrir um ticket privado com nossa equipe."
           )
           .setFooter({
             text: "DIÁRIO SOLO DUO • Central de Atendimento"
@@ -113,7 +98,6 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
-      // ANÚNCIOS
       if (interaction.commandName === "anunciar") {
         if (!interaction.memberPermissions.has(
           PermissionsBitField.Flags.ManageGuild
@@ -145,16 +129,13 @@ client.on("interactionCreate", async interaction => {
       }
     }
 
-    // BOTÕES
     if (interaction.isButton()) {
 
-      // ABRIR TICKET
       if (interaction.customId === "abrir_ticket") {
         const guild = interaction.guild;
 
         const existente = guild.channels.cache.find(
-          channel =>
-            channel.name === `ticket-${interaction.user.id}`
+          channel => channel.name === `ticket-${interaction.user.id}`
         );
 
         if (existente) {
@@ -221,7 +202,6 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
-      // FECHAR TICKET
       if (interaction.customId === "fechar_ticket") {
         const canal = interaction.channel;
 
@@ -257,7 +237,11 @@ client.on("interactionCreate", async interaction => {
   } catch (error) {
     console.error("Erro na interação:", error);
 
-    if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
+    if (
+      interaction.isRepliable() &&
+      !interaction.replied &&
+      !interaction.deferred
+    ) {
       await interaction.reply({
         content: "Ocorreu um erro ao executar essa ação.",
         ephemeral: true
@@ -266,10 +250,8 @@ client.on("interactionCreate", async interaction => {
   }
 });
 
-// TRATAMENTO DE ERROS
 process.on("unhandledRejection", error => {
   console.error("Erro não tratado:", error);
 });
 
-// INICIAR BOT
 client.login(process.env.DISCORD_TOKEN);
