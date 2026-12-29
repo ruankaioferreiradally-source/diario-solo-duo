@@ -55,6 +55,15 @@ const commands = [
       option.setName("nick")
         .setDescription("Seu nick no Free Fire (opcional)")
         .setRequired(false)
+    ),
+
+  new SlashCommandBuilder()
+    .setName("consultar")
+    .setDescription("Consulta um jogador pelo ID do Free Fire")
+    .addStringOption(option =>
+      option.setName("id_free_fire")
+        .setDescription("ID do Free Fire do jogador")
+        .setRequired(true)
     )
 ].map(command => command.toJSON());
 
@@ -120,7 +129,7 @@ client.on("interactionCreate", async interaction => {
 
       // ANUNCIAR
       if (interaction.commandName === "anunciar") {
-        if (!interaction.memberPermissions.has(
+        if (!interaction.memberPermissions?.has(
           PermissionsBitField.Flags.ManageGuild
         )) {
           return interaction.reply({
@@ -241,6 +250,79 @@ client.on("interactionCreate", async interaction => {
           });
         }
       }
+
+      // CONSULTAR JOGADOR
+      if (interaction.commandName === "consultar") {
+        const freeFireId = interaction.options
+          .getString("id_free_fire")
+          .trim();
+
+        if (!/^\d+$/.test(freeFireId) || freeFireId.length > 30) {
+          return interaction.reply({
+            content: "❌ Informe um ID do Free Fire válido, contendo apenas números.",
+            ephemeral: true
+          });
+        }
+
+        await interaction.deferReply({ ephemeral: true });
+
+        try {
+          const resultado = await pool.query(
+            `SELECT discord_id, free_fire_id, nickname, status
+             FROM players
+             WHERE free_fire_id = $1
+             LIMIT 1`,
+            [freeFireId]
+          );
+
+          if (resultado.rows.length === 0) {
+            return interaction.editReply({
+              content: "🔎 Nenhum jogador cadastrado foi encontrado com esse ID."
+            });
+          }
+
+          const jogador = resultado.rows[0];
+
+          const embed = new EmbedBuilder()
+            .setColor("#2563EB")
+            .setTitle("🔎 JOGADOR ENCONTRADO")
+            .addFields(
+              {
+                name: "ID do Free Fire",
+                value: jogador.free_fire_id,
+                inline: true
+              },
+              {
+                name: "Nick",
+                value: jogador.nickname || "Não informado",
+                inline: true
+              },
+              {
+                name: "Discord",
+                value: `<@${jogador.discord_id}>`,
+                inline: true
+              },
+              {
+                name: "Status",
+                value: jogador.status || "active",
+                inline: true
+              }
+            )
+            .setFooter({ text: "DIÁRIO SOLO DUO" })
+            .setTimestamp();
+
+          return interaction.editReply({
+            embeds: [embed]
+          });
+
+        } catch (error) {
+          console.error("Erro ao consultar jogador:", error);
+
+          return interaction.editReply({
+            content: "❌ Ocorreu um erro ao consultar o jogador. Tente novamente."
+          });
+        }
+      }
     }
 
     // BOTÕES
@@ -329,7 +411,7 @@ client.on("interactionCreate", async interaction => {
           });
         }
 
-        if (!interaction.memberPermissions.has(
+        if (!interaction.memberPermissions?.has(
           PermissionsBitField.Flags.ManageChannels
         )) {
           const dono = canal.name.replace("ticket-", "");
