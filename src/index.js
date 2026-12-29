@@ -1,3 +1,4 @@
+
 require("dotenv").config();
 
 const {
@@ -16,6 +17,7 @@ const {
 
 const pool = require("./database/connection");
 const initializeDatabase = require("./database/init");
+const { buscarTransferencias } = require("./services/gmail");
 
 // CARGOS ADMINISTRATIVOS
 const ADMIN_ROLE_IDS = new Set([
@@ -109,7 +111,11 @@ const commands = [
 
   new SlashCommandBuilder()
     .setName("listar-jogadores")
-    .setDescription("Lista os jogadores cadastrados (somente administração)")
+    .setDescription("Lista os jogadores cadastrados"),
+
+  new SlashCommandBuilder()
+    .setName("testar-gmail")
+    .setDescription("Testa a conexão com o Gmail (administração)")
 ].map(command => command.toJSON());
 
 // INICIALIZAÇÃO
@@ -206,11 +212,9 @@ async function createPlayersPage(requestedPage) {
 // INTERAÇÕES
 client.on("interactionCreate", async interaction => {
   try {
-
-    // COMANDOS SLASH
     if (interaction.isChatInputCommand()) {
 
-      // PAINEL
+      // PAINEL DE SUPORTE
       if (interaction.commandName === "painel") {
         const embed = new EmbedBuilder()
           .setColor("#2563EB")
@@ -234,6 +238,54 @@ client.on("interactionCreate", async interaction => {
           embeds: [embed],
           components: [row]
         });
+      }
+
+      // TESTAR GMAIL
+      if (interaction.commandName === "testar-gmail") {
+        if (!isAdmin(interaction)) {
+          return interaction.reply({
+            content: "❌ Comando exclusivo da administração.",
+            ephemeral: true
+          });
+        }
+
+        await interaction.deferReply({ ephemeral: true });
+
+        try {
+          const transferencias = await buscarTransferencias();
+
+          console.log(
+            `Teste Gmail: ${transferencias.length} transferência(s) encontrada(s).`
+          );
+
+          return interaction.editReply({
+            embeds: [
+              new EmbedBuilder()
+                .setColor("#16A34A")
+                .setTitle("📧 TESTE DO GMAIL")
+                .setDescription(
+                  "A conexão com o Gmail foi realizada com sucesso."
+                )
+                .addFields({
+                  name: "E-mails encontrados",
+                  value: String(transferencias.length),
+                  inline: true
+                })
+                .setFooter({
+                  text: "DIÁRIO SOLO DUO • Teste de conexão"
+                })
+                .setTimestamp()
+            ]
+          });
+
+        } catch (error) {
+          console.error("Erro no teste Gmail:", error);
+
+          return interaction.editReply({
+            content:
+              "❌ Não foi possível consultar o Gmail. Verifique as credenciais e as variáveis de ambiente na hospedagem."
+          });
+        }
       }
 
       // ANUNCIAR
@@ -300,8 +352,6 @@ client.on("interactionCreate", async interaction => {
         await interaction.deferReply({ ephemeral: true });
 
         try {
-
-          // USUÁRIO COMUM SÓ PODE CADASTRAR UM JOGADOR
           if (!isAdmin(interaction)) {
             const existente = await pool.query(
               "SELECT 1 FROM players WHERE discord_id = $1 LIMIT 1",
@@ -325,36 +375,36 @@ client.on("interactionCreate", async interaction => {
 
           const jogador = resultado.rows[0];
 
-          const embed = new EmbedBuilder()
-            .setColor("#16A34A")
-            .setTitle("✅ CADASTRO REALIZADO")
-            .setDescription(
-              "Seu cadastro no Diário Solo Duo foi concluído!"
-            )
-            .addFields(
-              {
-                name: "ID do Free Fire",
-                value: jogador.free_fire_id,
-                inline: true
-              },
-              {
-                name: "Nick",
-                value: jogador.nickname || "Não informado",
-                inline: true
-              },
-              {
-                name: "Discord",
-                value: interaction.user.username,
-                inline: true
-              }
-            )
-            .setFooter({
-              text: "DIÁRIO SOLO DUO"
-            })
-            .setTimestamp();
-
           return interaction.editReply({
-            embeds: [embed]
+            embeds: [
+              new EmbedBuilder()
+                .setColor("#16A34A")
+                .setTitle("✅ CADASTRO REALIZADO")
+                .setDescription(
+                  "Seu cadastro no Diário Solo Duo foi concluído!"
+                )
+                .addFields(
+                  {
+                    name: "ID do Free Fire",
+                    value: jogador.free_fire_id,
+                    inline: true
+                  },
+                  {
+                    name: "Nick",
+                    value: jogador.nickname || "Não informado",
+                    inline: true
+                  },
+                  {
+                    name: "Discord",
+                    value: interaction.user.username,
+                    inline: true
+                  }
+                )
+                .setFooter({
+                  text: "DIÁRIO SOLO DUO"
+                })
+                .setTimestamp()
+            ]
           });
 
         } catch (error) {
@@ -485,36 +535,36 @@ client.on("interactionCreate", async interaction => {
 
           const jogador = resultado.rows[0];
 
-          const embed = new EmbedBuilder()
-            .setColor("#2563EB")
-            .setTitle("🔎 JOGADOR ENCONTRADO")
-            .addFields(
-              {
-                name: "ID do Free Fire",
-                value: jogador.free_fire_id,
-                inline: true
-              },
-              {
-                name: "Nick",
-                value: jogador.nickname || "Não informado",
-                inline: true
-              },
-              {
-                name: "Discord",
-                value: `<@${jogador.discord_id}>`,
-                inline: true
-              },
-              {
-                name: "Status",
-                value: jogador.status || "active",
-                inline: true
-              }
-            )
-            .setFooter({ text: "DIÁRIO SOLO DUO" })
-            .setTimestamp();
-
           return interaction.editReply({
-            embeds: [embed]
+            embeds: [
+              new EmbedBuilder()
+                .setColor("#2563EB")
+                .setTitle("🔎 JOGADOR ENCONTRADO")
+                .addFields(
+                  {
+                    name: "ID do Free Fire",
+                    value: jogador.free_fire_id,
+                    inline: true
+                  },
+                  {
+                    name: "Nick",
+                    value: jogador.nickname || "Não informado",
+                    inline: true
+                  },
+                  {
+                    name: "Discord",
+                    value: `<@${jogador.discord_id}>`,
+                    inline: true
+                  },
+                  {
+                    name: "Status",
+                    value: jogador.status || "active",
+                    inline: true
+                  }
+                )
+                .setFooter({ text: "DIÁRIO SOLO DUO" })
+                .setTimestamp()
+            ]
           });
 
         } catch (error) {
@@ -554,7 +604,7 @@ client.on("interactionCreate", async interaction => {
     // BOTÕES
     if (interaction.isButton()) {
 
-      // PAGINAÇÃO DA LISTA DE JOGADORES
+      // PAGINAÇÃO
       if (interaction.customId.startsWith("lista_jogadores_")) {
         if (!isAdmin(interaction)) {
           return interaction.reply({
@@ -588,7 +638,7 @@ client.on("interactionCreate", async interaction => {
         }
       }
 
-      // ABRIR TICKET
+      // ABRIR TICKET DE SUPORTE
       if (interaction.customId === "abrir_ticket") {
         const guild = interaction.guild;
 
