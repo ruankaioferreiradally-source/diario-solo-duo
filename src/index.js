@@ -1,4 +1,3 @@
-
 require("dotenv").config();
 
 const {
@@ -17,6 +16,29 @@ const {
 
 const pool = require("./database/connection");
 const initializeDatabase = require("./database/init");
+
+// CARGOS ADMINISTRATIVOS
+const ADMIN_ROLE_IDS = new Set([
+  "1586652158592557136",
+  "1587360089281663078",
+  "1587360367418409070"
+]);
+
+function isAdmin(interaction) {
+  const roles = interaction.member?.roles;
+
+  if (roles?.cache) {
+    return [...roles.cache.keys()].some(id =>
+      ADMIN_ROLE_IDS.has(id)
+    );
+  }
+
+  if (Array.isArray(roles)) {
+    return roles.some(id => ADMIN_ROLE_IDS.has(id));
+  }
+
+  return false;
+}
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds]
@@ -54,6 +76,25 @@ const commands = [
     .addStringOption(option =>
       option.setName("nick")
         .setDescription("Seu nick no Free Fire (opcional)")
+        .setRequired(false)
+    ),
+
+  new SlashCommandBuilder()
+    .setName("registrar-admin")
+    .setDescription("Cadastra um jogador em nome de um usuário")
+    .addUserOption(option =>
+      option.setName("jogador")
+        .setDescription("Usuário do Discord")
+        .setRequired(true)
+    )
+    .addStringOption(option =>
+      option.setName("id_free_fire")
+        .setDescription("ID do Free Fire")
+        .setRequired(true)
+    )
+    .addStringOption(option =>
+      option.setName("nick")
+        .setDescription("Nick no Free Fire (opcional)")
         .setRequired(false)
     ),
 
@@ -108,6 +149,7 @@ async function createPlayersPage(requestedPage) {
 
   const total = countResult.rows[0].total;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
   const page = Math.min(
     Math.max(0, requestedPage),
     totalPages - 1
@@ -196,11 +238,9 @@ client.on("interactionCreate", async interaction => {
 
       // ANUNCIAR
       if (interaction.commandName === "anunciar") {
-        if (!interaction.memberPermissions?.has(
-          PermissionsBitField.Flags.ManageGuild
-        )) {
+        if (!isAdmin(interaction)) {
           return interaction.reply({
-            content: "Você não tem permissão para anunciar.",
+            content: "❌ Você não tem permissão para anunciar.",
             ephemeral: true
           });
         }
@@ -260,6 +300,21 @@ client.on("interactionCreate", async interaction => {
         await interaction.deferReply({ ephemeral: true });
 
         try {
+
+          // USUÁRIO COMUM SÓ PODE CADASTRAR UM JOGADOR
+          if (!isAdmin(interaction)) {
+            const existente = await pool.query(
+              "SELECT 1 FROM players WHERE discord_id = $1 LIMIT 1",
+              [discordId]
+            );
+
+            if (existente.rowCount > 0) {
+              return interaction.editReply({
+                content: "❌ Você já possui um jogador cadastrado. Entre em contato com a administração para solicitar alterações."
+              });
+            }
+          }
+
           const resultado = await pool.query(
             `INSERT INTO players
               (discord_id, free_fire_id, nickname)
@@ -305,8 +360,7 @@ client.on("interactionCreate", async interaction => {
         } catch (error) {
           if (error.code === "23505") {
             return interaction.editReply({
-              content:
-                "❌ Não foi possível realizar o cadastro. Seu Discord ou esse ID do Free Fire já está cadastrado."
+              content: "❌ Esse ID do Free Fire já está cadastrado."
             });
           }
 
@@ -314,6 +368,87 @@ client.on("interactionCreate", async interaction => {
 
           return interaction.editReply({
             content: "❌ Ocorreu um erro ao cadastrar. Tente novamente."
+          });
+        }
+      }
+
+      // REGISTRAR JOGADOR EM NOME DE OUTRO USUÁRIO
+      if (interaction.commandName === "registrar-admin") {
+        if (!isAdmin(interaction)) {
+          return interaction.reply({
+            content: "❌ Este comando é exclusivo da administração.",
+            ephemeral: true
+          });
+        }
+
+        const target = interaction.options.getUser("jogador");
+        const ffid = interaction.options.getString("id_free_fire").trim();
+        const nick = interaction.options.getString("nick")?.trim() || null;
+
+        if (!/^\d+$/.test(ffid) || ffid.length > 30) {
+          return interaction.reply({
+            content: "❌ ID do Free Fire inválido.",
+            ephemeral: true
+          });
+        }
+
+        if (nick && nick.length > 100) {
+          return interaction.reply({
+            content: "❌ O nick deve ter no máximo 100 caracteres.",
+            ephemeral: true
+          });
+        }
+
+        await interaction.deferReply({ ephemeral: true });
+
+        try {
+          const result = await pool.query(
+            `INSERT INTO players
+              (discord_id, free_fire_id, nickname)
+             VALUES ($1, $2, $3)
+             RETURNING free_fire_id, nickname`,
+            [target.id, ffid, nick]
+          );
+
+          const player = result.rows[0];
+
+          return interaction.editReply({
+            embeds: [
+              new EmbedBuilder()
+                .setColor("#16A34A")
+                .setTitle("✅ JOGADOR CADASTRADO PELA ADMINISTRAÇÃO")
+                .addFields(
+                  {
+                    name: "Discord",
+                    value: `<@${target.id}>`,
+                    inline: true
+                  },
+                  {
+                    name: "ID do Free Fire",
+                    value: player.free_fire_id,
+                    inline: true
+                  },
+                  {
+                    name: "Nick",
+                    value: player.nickname || "Não informado",
+                    inline: true
+                  }
+                )
+                .setTimestamp()
+            ]
+          });
+
+        } catch (error) {
+          if (error.code === "23505") {
+            return interaction.editReply({
+              content: "❌ Esse ID do Free Fire já está cadastrado."
+            });
+          }
+
+          console.error("Erro no cadastro administrativo:", error);
+
+          return interaction.editReply({
+            content: "❌ Não foi possível cadastrar o jogador."
           });
         }
       }
@@ -393,9 +528,7 @@ client.on("interactionCreate", async interaction => {
 
       // LISTAR JOGADORES
       if (interaction.commandName === "listar-jogadores") {
-        if (!interaction.memberPermissions?.has(
-          PermissionsBitField.Flags.ManageGuild
-        )) {
+        if (!isAdmin(interaction)) {
           return interaction.reply({
             content: "❌ Você não tem permissão para listar os jogadores.",
             ephemeral: true
@@ -423,9 +556,7 @@ client.on("interactionCreate", async interaction => {
 
       // PAGINAÇÃO DA LISTA DE JOGADORES
       if (interaction.customId.startsWith("lista_jogadores_")) {
-        if (!interaction.memberPermissions?.has(
-          PermissionsBitField.Flags.ManageGuild
-        )) {
+        if (!isAdmin(interaction)) {
           return interaction.reply({
             content: "❌ Você não tem permissão para usar esta lista.",
             ephemeral: true
