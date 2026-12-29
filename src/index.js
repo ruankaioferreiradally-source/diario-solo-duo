@@ -22,6 +22,7 @@ const client = new Client({
   intents: [GatewayIntentBits.Guilds]
 });
 
+// COMANDOS
 const commands = [
   new SlashCommandBuilder()
     .setName("painel")
@@ -40,6 +41,20 @@ const commands = [
       option.setName("mensagem")
         .setDescription("Conteúdo do anúncio")
         .setRequired(true)
+    ),
+
+  new SlashCommandBuilder()
+    .setName("registrar")
+    .setDescription("Cadastra seu jogador do Free Fire")
+    .addStringOption(option =>
+      option.setName("id_free_fire")
+        .setDescription("Seu ID do Free Fire")
+        .setRequired(true)
+    )
+    .addStringOption(option =>
+      option.setName("nick")
+        .setDescription("Seu nick no Free Fire (opcional)")
+        .setRequired(false)
     )
 ].map(command => command.toJSON());
 
@@ -49,6 +64,7 @@ client.once("ready", async () => {
 
   try {
     await initializeDatabase();
+
     console.log("PostgreSQL conectado e estrutura verificada!");
 
     const rest = new REST({ version: "10" })
@@ -63,6 +79,7 @@ client.once("ready", async () => {
     );
 
     console.log("Comandos registrados com sucesso!");
+
   } catch (error) {
     console.error("Erro na inicialização:", error);
   }
@@ -71,8 +88,11 @@ client.once("ready", async () => {
 // INTERAÇÕES
 client.on("interactionCreate", async interaction => {
   try {
+
+    // COMANDOS SLASH
     if (interaction.isChatInputCommand()) {
 
+      // PAINEL
       if (interaction.commandName === "painel") {
         const embed = new EmbedBuilder()
           .setColor("#2563EB")
@@ -98,6 +118,7 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
+      // ANUNCIAR
       if (interaction.commandName === "anunciar") {
         if (!interaction.memberPermissions.has(
           PermissionsBitField.Flags.ManageGuild
@@ -127,10 +148,105 @@ client.on("interactionCreate", async interaction => {
           ephemeral: true
         });
       }
+
+      // REGISTRAR JOGADOR
+      if (interaction.commandName === "registrar") {
+        const freeFireId = interaction.options
+          .getString("id_free_fire")
+          .trim();
+
+        const nickname = interaction.options
+          .getString("nick")?.trim() || null;
+
+        const discordId = interaction.user.id;
+
+        if (!/^\d+$/.test(freeFireId)) {
+          return interaction.reply({
+            content: "❌ O ID do Free Fire deve conter apenas números.",
+            ephemeral: true
+          });
+        }
+
+        if (freeFireId.length > 30) {
+          return interaction.reply({
+            content: "❌ O ID informado é muito longo.",
+            ephemeral: true
+          });
+        }
+
+        if (nickname && nickname.length > 100) {
+          return interaction.reply({
+            content: "❌ O nick deve ter no máximo 100 caracteres.",
+            ephemeral: true
+          });
+        }
+
+        await interaction.deferReply({ ephemeral: true });
+
+        try {
+          const resultado = await pool.query(
+            `INSERT INTO players
+              (discord_id, free_fire_id, nickname)
+             VALUES ($1, $2, $3)
+             RETURNING id, free_fire_id, nickname`,
+            [discordId, freeFireId, nickname]
+          );
+
+          const jogador = resultado.rows[0];
+
+          const embed = new EmbedBuilder()
+            .setColor("#16A34A")
+            .setTitle("✅ CADASTRO REALIZADO")
+            .setDescription(
+              "Seu cadastro no Diário Solo Duo foi concluído!"
+            )
+            .addFields(
+              {
+                name: "ID do Free Fire",
+                value: jogador.free_fire_id,
+                inline: true
+              },
+              {
+                name: "Nick",
+                value: jogador.nickname || "Não informado",
+                inline: true
+              },
+              {
+                name: "Discord",
+                value: interaction.user.username,
+                inline: true
+              }
+            )
+            .setFooter({
+              text: "DIÁRIO SOLO DUO"
+            })
+            .setTimestamp();
+
+          return interaction.editReply({
+            embeds: [embed]
+          });
+
+        } catch (error) {
+          if (error.code === "23505") {
+            return interaction.editReply({
+              content:
+                "❌ Não foi possível realizar o cadastro. Seu Discord ou esse ID do Free Fire já está cadastrado."
+            });
+          }
+
+          console.error("Erro no cadastro:", error);
+
+          return interaction.editReply({
+            content: "❌ Ocorreu um erro ao cadastrar. Tente novamente."
+          });
+        }
+      }
     }
 
+    // BOTÕES
     if (interaction.isButton()) {
 
+      // ABRIR TICKET
       if (interaction.customId === "abrir_ticket") {
         const guild = interaction.guild;
 
@@ -202,6 +318,7 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
+      // FECHAR TICKET
       if (interaction.customId === "fechar_ticket") {
         const canal = interaction.channel;
 
@@ -234,6 +351,7 @@ client.on("interactionCreate", async interaction => {
         }, 5000);
       }
     }
+
   } catch (error) {
     console.error("Erro na interação:", error);
 
@@ -250,8 +368,10 @@ client.on("interactionCreate", async interaction => {
   }
 });
 
+// ERROS
 process.on("unhandledRejection", error => {
   console.error("Erro não tratado:", error);
 });
 
+// LOGIN
 client.login(process.env.DISCORD_TOKEN);
