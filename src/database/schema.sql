@@ -1,4 +1,5 @@
--- DIARIO SOLO DUO - estrutura inicial do banco PostgreSQL
+
+-- DIARIO SOLO DUO - estrutura do banco PostgreSQL
 
 CREATE TABLE IF NOT EXISTS users (
   id BIGSERIAL PRIMARY KEY,
@@ -11,13 +12,26 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS players (
   id BIGSERIAL PRIMARY KEY,
   discord_id VARCHAR(30) NOT NULL UNIQUE,
-  nickname VARCHAR(100) NOT NULL,
+  nickname VARCHAR(100),
+  free_fire_id VARCHAR(30) UNIQUE,
   status VARCHAR(20) NOT NULL DEFAULT 'active',
   phone VARCHAR(30),
   notes TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Atualizações para bancos já existentes
+ALTER TABLE players
+ADD COLUMN IF NOT EXISTS free_fire_id VARCHAR(30);
+
+ALTER TABLE players
+ALTER COLUMN nickname DROP NOT NULL;
+
+-- Impede IDs do Free Fire duplicados
+CREATE UNIQUE INDEX IF NOT EXISTS idx_players_free_fire_id
+ON players(free_fire_id)
+WHERE free_fire_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS matches (
   id BIGSERIAL PRIMARY KEY,
@@ -86,6 +100,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Índices
 CREATE INDEX IF NOT EXISTS idx_players_status ON players(status);
 CREATE INDEX IF NOT EXISTS idx_matches_status_scheduled ON matches(status, scheduled_at);
 CREATE INDEX IF NOT EXISTS idx_match_players_match ON match_players(match_id);
