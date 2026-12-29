@@ -15,16 +15,17 @@ const {
   Routes
 } = require("discord.js");
 
+const pool = require("./database/connection");
+
 const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds
-  ]
+  intents: [GatewayIntentBits.Guilds]
 });
 
+// COMANDOS DO BOT
 const commands = [
   new SlashCommandBuilder()
     .setName("painel")
-    .setDescription("Envia o painel de suporte da CASH"),
+    .setDescription("Envia o painel de suporte do Diário Solo Duo"),
 
   new SlashCommandBuilder()
     .setName("anunciar")
@@ -42,9 +43,26 @@ const commands = [
     )
 ].map(command => command.toJSON());
 
+// BOT ONLINE
 client.once("ready", async () => {
   console.log(`Bot conectado como ${client.user.tag}`);
 
+  // TESTE DO POSTGRESQL
+  try {
+    const result = await pool.query(
+      "SELECT NOW() AS horario"
+    );
+
+    console.log("PostgreSQL conectado com sucesso!");
+    console.log("Horário do banco:", result.rows[0].horario);
+  } catch (error) {
+    console.error(
+      "Erro ao conectar ao PostgreSQL:",
+      error.message
+    );
+  }
+
+  // REGISTRO DOS COMANDOS
   try {
     const rest = new REST({ version: "10" })
       .setToken(process.env.DISCORD_TOKEN);
@@ -57,32 +75,36 @@ client.once("ready", async () => {
       { body: commands }
     );
 
-    console.log("Comandos registrados!");
+    console.log("Comandos registrados com sucesso!");
   } catch (error) {
     console.error("Erro ao registrar comandos:", error);
   }
 });
 
+// INTERAÇÕES
 client.on("interactionCreate", async interaction => {
   try {
     if (interaction.isChatInputCommand()) {
 
+      // PAINEL DE SUPORTE
       if (interaction.commandName === "painel") {
         const embed = new EmbedBuilder()
-          .setColor("#E53935")
-          .setTitle("🎫 SUPORTE CASH")
+          .setColor("#2563EB")
+          .setTitle("🎫 DIÁRIO SOLO DUO")
           .setDescription(
             "Precisa de ajuda?\n\n" +
-            "Clique no botão abaixo para abrir um ticket privado com a equipe."
+            "Clique no botão abaixo para abrir um ticket privado com nossa equipe."
           )
-          .setFooter({ text: "CASH • Central de Atendimento" });
+          .setFooter({
+            text: "DIÁRIO SOLO DUO • Central de Atendimento"
+          });
 
         const row = new ActionRowBuilder().addComponents(
           new ButtonBuilder()
             .setCustomId("abrir_ticket")
             .setLabel("Abrir atendimento")
             .setEmoji("🎫")
-            .setStyle(ButtonStyle.Danger)
+            .setStyle(ButtonStyle.Primary)
         );
 
         return interaction.reply({
@@ -91,6 +113,7 @@ client.on("interactionCreate", async interaction => {
         });
       }
 
+      // ANÚNCIOS
       if (interaction.commandName === "anunciar") {
         if (!interaction.memberPermissions.has(
           PermissionsBitField.Flags.ManageGuild
@@ -107,10 +130,11 @@ client.on("interactionCreate", async interaction => {
         await canal.send({
           embeds: [
             new EmbedBuilder()
-              .setColor("#E53935")
-              .setTitle("📢 COMUNICADO CASH")
+              .setColor("#2563EB")
+              .setTitle("📢 COMUNICADO")
               .setDescription(mensagem)
               .setTimestamp()
+              .setFooter({ text: "DIÁRIO SOLO DUO" })
           ]
         });
 
@@ -121,8 +145,10 @@ client.on("interactionCreate", async interaction => {
       }
     }
 
+    // BOTÕES
     if (interaction.isButton()) {
 
+      // ABRIR TICKET
       if (interaction.customId === "abrir_ticket") {
         const guild = interaction.guild;
 
@@ -137,6 +163,8 @@ client.on("interactionCreate", async interaction => {
             ephemeral: true
           });
         }
+
+        await interaction.deferReply({ ephemeral: true });
 
         const canal = await guild.channels.create({
           name: `ticket-${interaction.user.id}`,
@@ -159,7 +187,8 @@ client.on("interactionCreate", async interaction => {
               allow: [
                 PermissionsBitField.Flags.ViewChannel,
                 PermissionsBitField.Flags.SendMessages,
-                PermissionsBitField.Flags.ManageChannels
+                PermissionsBitField.Flags.ManageChannels,
+                PermissionsBitField.Flags.ReadMessageHistory
               ]
             }
           ]
@@ -177,21 +206,22 @@ client.on("interactionCreate", async interaction => {
           content: `${interaction.user}, seu atendimento foi aberto!`,
           embeds: [
             new EmbedBuilder()
-              .setColor("#E53935")
-              .setTitle("🎫 Atendimento CASH")
+              .setColor("#2563EB")
+              .setTitle("🎫 Atendimento")
               .setDescription(
-                "Explique seu problema e aguarde a equipe de suporte."
+                "Explique seu problema e aguarde nossa equipe."
               )
+              .setFooter({ text: "DIÁRIO SOLO DUO" })
           ],
           components: [fechar]
         });
 
-        return interaction.reply({
-          content: `Seu ticket foi criado: ${canal}`,
-          ephemeral: true
+        return interaction.editReply({
+          content: `Seu ticket foi criado: ${canal}`
         });
       }
 
+      // FECHAR TICKET
       if (interaction.customId === "fechar_ticket") {
         const canal = interaction.channel;
 
@@ -215,7 +245,9 @@ client.on("interactionCreate", async interaction => {
           }
         }
 
-        await interaction.reply("Ticket será fechado em 5 segundos.");
+        await interaction.reply({
+          content: "Ticket será fechado em 5 segundos."
+        });
 
         setTimeout(() => {
           canal.delete().catch(console.error);
@@ -223,9 +255,9 @@ client.on("interactionCreate", async interaction => {
       }
     }
   } catch (error) {
-    console.error(error);
+    console.error("Erro na interação:", error);
 
-    if (interaction.isRepliable() && !interaction.replied) {
+    if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
       await interaction.reply({
         content: "Ocorreu um erro ao executar essa ação.",
         ephemeral: true
@@ -234,4 +266,10 @@ client.on("interactionCreate", async interaction => {
   }
 });
 
+// TRATAMENTO DE ERROS
+process.on("unhandledRejection", error => {
+  console.error("Erro não tratado:", error);
+});
+
+// INICIAR BOT
 client.login(process.env.DISCORD_TOKEN);
