@@ -1062,6 +1062,18 @@ client.on("interactionCreate", async interaction => {
         return criarVaga(interaction);
       }
 
+      // CRIAR VAGA DE TESTE
+if (command === "criar-vaga-teste") {
+  if (!isAdmin(interaction)) {
+    return interaction.reply({
+      content: "❌ Comando exclusivo da administração.",
+      ephemeral: true
+    });
+  }
+
+  return criarVaga(interaction, true);
+}
+
       if (command === "listar-vagas") {
         return listarVagas(interaction);
       }
