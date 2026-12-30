@@ -50,22 +50,26 @@ function isAdmin(interaction) {
 
 async function getSetting(key, fallback = null) {
   const result = await pool.query(
-    "SELECT setting_value FROM app_settings WHERE setting_key = $1",
+    "SELECT value FROM app_settings WHERE key = $1",
     [key]
   );
 
-  return result.rows[0]?.setting_value ?? fallback;
+  const value = result.rows[0]?.value;
+
+  return value !== undefined
+    ? String(value)
+    : fallback;
 }
 
 async function setSetting(key, value) {
   await pool.query(
-    `INSERT INTO app_settings (setting_key, setting_value)
-     VALUES ($1, $2)
-     ON CONFLICT (setting_key)
+    `INSERT INTO app_settings (key, value)
+     VALUES ($1, $2::jsonb)
+     ON CONFLICT (key)
      DO UPDATE SET
-       setting_value = EXCLUDED.setting_value,
+       value = EXCLUDED.value,
        updated_at = CURRENT_TIMESTAMP`,
-    [key, String(value)]
+    [key, JSON.stringify(String(value))]
   );
 }
 
