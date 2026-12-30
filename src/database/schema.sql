@@ -225,3 +225,25 @@ ON mass_messages(admin_discord_id);
 
 CREATE INDEX IF NOT EXISTS idx_mass_targets_message
 ON mass_message_targets(mass_message_id);
+
+-- MIGRAÇÃO DE PAGAMENTOS
+
+ALTER TABLE payments
+DROP CONSTRAINT IF EXISTS payments_vacancy_id_key;
+
+ALTER TABLE payments
+ALTER COLUMN confirmed_at DROP DEFAULT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_one_confirmed_per_vacancy
+ON payments (vacancy_id)
+WHERE status = 'confirmed';
+
+-- VERIFICAÇÃO DE PAGAMENTOS DUPLICADOS
+
+SELECT
+    vacancy_id,
+    COUNT(*) AS total
+FROM payments
+WHERE status = 'confirmed'
+GROUP BY vacancy_id
+HAVING COUNT(*) > 1;
