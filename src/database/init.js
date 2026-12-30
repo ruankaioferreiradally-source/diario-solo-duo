@@ -8,23 +8,44 @@ async function initializeDatabase() {
 
   await pool.query(schema);
 
-  const duplicates = await pool.query(`
-    SELECT vacancy_id, COUNT(*) AS total
-    FROM payments
-    WHERE status = 'confirmed'
-    GROUP BY vacancy_id
-    HAVING COUNT(*) > 1
+  const result = await pool.query(`
+    SELECT
+      EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'payments'::regclass
+        AND conname = 'payments_vacancy_id_key'
+      ) AS old_unique,
+
+      (
+        SELECT column_default
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+        AND table_name = 'payments'
+        AND column_name = 'confirmed_at'
+      ) AS confirmed_at_default,
+
+      EXISTS (
+        SELECT 1
+        FROM pg_indexes
+        WHERE schemaname = current_schema()
+        AND indexname = 'idx_payments_one_confirmed_per_vacancy'
+      ) AS partial_index
   `);
 
-  if (duplicates.rows.length === 0) {
-    console.log("VERIFICACAO PAGAMENTOS: nenhum duplicado encontrado.");
-  } else {
-    console.error(
-      "ATENCAO: pagamentos confirmados duplicados:",
-      duplicates.rows
-    );
+  const check = result.rows[0];
+
+  console.log("VERIFICACAO DO BANCO:", check);
+
+  if (
+    check.old_unique ||
+    check.confirmed_at_default !== null ||
+    !check.partial_index
+  ) {
+    throw new Error("A estrutura de pagamentos precisa de correção.");
   }
 
+  console.log("BANCO DE PAGAMENTOS: OK");
   console.log("Estrutura do PostgreSQL verificada com sucesso!");
 }
 
