@@ -75,6 +75,9 @@ CREATE TABLE IF NOT EXISTS app_settings (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+ALTER TABLE app_settings
+ADD COLUMN IF NOT EXISTS setting_value TEXT;
+
 -- =========================================
 -- VAGAS
 -- =========================================
