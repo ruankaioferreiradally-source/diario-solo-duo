@@ -163,6 +163,7 @@ const commands = [
         .setDescription("Nick do parceiro (somente Duo)")
         .setRequired(false)
     ),
+    new SlashCommandBuilder()
     .setName("listar-vagas")
     .setDescription("Lista as vagas disponíveis"),
 
