@@ -128,6 +128,9 @@ channel_id VARCHAR(32) UNIQUE,
     )
 );
 
+ALTER TABLE vacancies
+ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT FALSE;
+
 -- =========================================
 -- PAGAMENTOS
 -- =========================================
