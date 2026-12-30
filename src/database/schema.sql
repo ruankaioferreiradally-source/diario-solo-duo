@@ -93,9 +93,11 @@ CREATE TABLE IF NOT EXISTS vacancies (
     partner_nick VARCHAR(100),
 
     amount_cents INTEGER NOT NULL
-        CHECK (amount_cents > 0),
+    CHECK (amount_cents > 0),
 
-    channel_id VARCHAR(32) UNIQUE,
+is_test BOOLEAN NOT NULL DEFAULT FALSE,
+
+channel_id VARCHAR(32) UNIQUE,
 
     status VARCHAR(30) NOT NULL DEFAULT 'awaiting_payment'
         CHECK (status IN (
