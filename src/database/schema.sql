@@ -142,6 +142,43 @@ ALTER TABLE vacancies
 ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- =========================================
+-- SOLICITAÇÕES DE VAGAS PENDENTES
+-- =========================================
+
+CREATE TABLE IF NOT EXISTS vacancy_requests (
+    id BIGSERIAL PRIMARY KEY,
+
+    discord_user_id VARCHAR(32) NOT NULL,
+    guild_id VARCHAR(32) NOT NULL,
+    channel_id VARCHAR(32) UNIQUE,
+
+    mode VARCHAR(10) NOT NULL
+        CHECK (mode IN ('solo', 'duo')),
+
+    creator_name VARCHAR(100) NOT NULL,
+    creator_nick VARCHAR(100) NOT NULL,
+
+    partner_name VARCHAR(100),
+    partner_nick VARCHAR(100),
+
+    amount_cents INTEGER NOT NULL
+        CHECK (amount_cents > 0),
+
+    status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'confirmed', 'cancelled')),
+
+    vacancy_id BIGINT REFERENCES vacancies(id),
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    resolved_at TIMESTAMP
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS
+idx_one_pending_request_per_user
+ON vacancy_requests (discord_user_id)
+WHERE status = 'pending';
+
+-- =========================================
 -- PAGAMENTOS
 -- =========================================
 
