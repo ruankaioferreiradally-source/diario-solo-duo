@@ -365,7 +365,7 @@ async function createPlayersPage(requestedPage) {
 // CRIAÇÃO DE VAGA
 // ======================================
 
-async function criarVaga(interaction) {
+async function criarVaga(interaction, teste = false) {
   const modo = interaction.options.getString("modo");
   const nome = interaction.options.getString("nome").trim();
   const nick = interaction.options.getString("nick").trim();
@@ -409,7 +409,10 @@ async function criarVaga(interaction) {
   }
 
   const priceKey = modo === "solo" ? "price_solo" : "price_duo";
-  const amount = Number(await getSetting(priceKey));
+
+const amount = teste
+  ? interaction.options.getInteger("valor_centavos")
+  : Number(await getSetting(priceKey));
 
   if (!Number.isSafeInteger(amount) || amount <= 0) {
     return interaction.reply({
