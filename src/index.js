@@ -626,6 +626,10 @@ async function confirmarPagamento(interaction) {
       throw new Error("Vaga não encontrada.");
     }
 
+    if (vacancy.is_test === true) {
+  throw new Error("Esta é uma vaga de TESTE. Pagamentos reais não podem ser confirmados nela.");
+    }
+
     if (vacancy.payment_status === "paid") {
       throw new Error("Esta vaga já está marcada como paga.");
     }
