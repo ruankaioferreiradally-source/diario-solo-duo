@@ -531,26 +531,12 @@ async function listarVagas(interaction, apenasMinhas = false) {
 // PAGAMENTO
 // ======================================
 
+
 async function confirmarPagamento(interaction) {
   const vacancyId = interaction.options.getInteger("vaga");
   const emailId = interaction.options.getString("email_id").trim();
 
   await interaction.deferReply({ ephemeral: true });
-
-  const vacancyResult = await pool.query(
-    `SELECT * FROM vacancies WHERE id = $1`,
-    [vacancyId]
-  );
-
-  const vacancy = vacancyResult.rows[0];
-
-  if (!vacancy) {
-    return interaction.editReply("❌ Vaga não encontrada.");
-  }
-
-  if (vacancy.payment_status === "paid") {
-    return interaction.editReply("⚠️ Esta vaga já está marcada como paga.");
-  }
 
   let transfers;
 
@@ -558,14 +544,44 @@ async function confirmarPagamento(interaction) {
     transfers = await buscarTransferencias();
   } catch (error) {
     console.error("Erro ao consultar Gmail:", error);
-    return interaction.editReply("❌ Não foi possível consultar o Gmail.");
+    return interaction.editReply(
+      "❌ Não foi possível consultar o Gmail."
+    );
   }
 
-  const transfer = transfers.find(t => t.messageId === emailId);
+  const transfer = transfers.find(
+    t => t.messageId === emailId
+  );
 
   if (!transfer) {
     return interaction.editReply(
-      "❌ Não encontrei essa mensagem entre as transferências identificadas."
+      "❌ Transferência não encontrada no Gmail."
+    );
+  }
+
+  const clientDb = await pool.connect();
+
+  let vacancy;
+
+  try {
+    const vacancyResult = await clientDb.query(
+      "SELECT * FROM vacancies WHERE id = $1",
+      [vacancyId]
+    );
+
+    vacancy = vacancyResult.rows[0];
+
+  } finally {
+    clientDb.release();
+  }
+
+  if (!vacancy) {
+    return interaction.editReply("❌ Vaga não encontrada.");
+  }
+
+  if (vacancy.payment_status === "paid") {
+    return interaction.editReply(
+      "⚠️ Esta vaga já está marcada como paga."
     );
   }
 
@@ -574,53 +590,114 @@ async function confirmarPagamento(interaction) {
     normalizarNome(vacancy.creator_name);
 
   const amountMatches =
-    Number(transfer.amountCents) === Number(vacancy.amount_cents);
+    Number(transfer.amountCents) ===
+    Number(vacancy.amount_cents);
 
   if (!payerMatches || !amountMatches) {
-    await pool.query(
-      `INSERT INTO payments (
-        vacancy_id, gmail_message_id, payer_name,
-        amount_cents, bank_destination, payment_date, status
-      )
-      VALUES ($1, $2, $3, $4, $5, TO_TIMESTAMP($6 / 1000.0), 'manual_review')
-      ON CONFLICT (gmail_message_id) DO NOTHING`,
-      [
-        vacancyId,
-        emailId,
-        transfer.payer,
-        transfer.amountCents,
-        transfer.bankDestination || "Nubank",
-        transfer.internalDate
-      ]
-    );
-
     return interaction.editReply(
-      "⚠️ Nome ou valor não corresponde à vaga. O pagamento precisa de análise manual; não foi confirmado."
+      "⚠️ Pagamento encaminhado para análise manual.\n" +
+      "Nome ou valor não corresponde aos dados da vaga. " +
+      "Nenhuma confirmação foi realizada."
     );
   }
 
   try {
-    await pool.query("BEGIN");
+    await clientDb.query("BEGIN");
 
-    await pool.query(
-      `INSERT INTO payments (
-        vacancy_id, gmail_message_id, payer_name,
-        amount_cents, bank_destination, payment_date,
-        status, confirmed_at
-      )
-      VALUES ($1, $2, $3, $4, $5, TO_TIMESTAMP($6 / 1000.0),
-              'confirmed', CURRENT_TIMESTAMP)`,
-      [
-        vacancyId,
-        emailId,
-        transfer.payer,
-        transfer.amountCents,
-        transfer.bankDestination || "Nubank",
-        transfer.internalDate
-      ]
+    const lockedVacancy = await clientDb.query(
+      "SELECT * FROM vacancies WHERE id = $1 FOR UPDATE",
+      [vacancyId]
     );
 
-    await pool.query(
+    vacancy = lockedVacancy.rows[0];
+
+    if (!vacancy) {
+      throw new Error("Vaga não encontrada.");
+    }
+
+    if (vacancy.payment_status === "paid") {
+      throw new Error("Esta vaga já foi paga.");
+    }
+
+    const usedEmail = await clientDb.query(
+      `SELECT vacancy_id
+       FROM payments
+       WHERE gmail_message_id = $1
+       FOR UPDATE`,
+      [emailId]
+    );
+
+    if (
+      usedEmail.rows.length &&
+      Number(usedEmail.rows[0].vacancy_id) !== Number(vacancyId)
+    ) {
+      throw new Error(
+        "Este e-mail já foi utilizado em outra vaga."
+      );
+    }
+
+    const existingPayment = await clientDb.query(
+      `SELECT id, status
+       FROM payments
+       WHERE vacancy_id = $1
+       FOR UPDATE`,
+      [vacancyId]
+    );
+
+    const paymentData = [
+      emailId,
+      transfer.payer,
+      transfer.amountCents,
+      transfer.bankDestination || "Nubank",
+      transfer.internalDate
+    ];
+
+    if (existingPayment.rows.length) {
+      if (existingPayment.rows[0].status !== "manual_review") {
+        throw new Error(
+          "Já existe um pagamento registrado para esta vaga."
+        );
+      }
+
+      await clientDb.query(
+        `UPDATE payments
+         SET gmail_message_id = $1,
+             payer_name = $2,
+             amount_cents = $3,
+             bank_destination = $4,
+             payment_date = TO_TIMESTAMP($5 / 1000.0),
+             status = 'confirmed',
+             confirmed_at = CURRENT_TIMESTAMP
+         WHERE id = $6`,
+        [...paymentData, existingPayment.rows[0].id]
+      );
+
+    } else {
+      await clientDb.query(
+        `INSERT INTO payments (
+          vacancy_id,
+          gmail_message_id,
+          payer_name,
+          amount_cents,
+          bank_destination,
+          payment_date,
+          status,
+          confirmed_at
+        )
+        VALUES (
+          $1, $2, $3, $4, $5,
+          TO_TIMESTAMP($6 / 1000.0),
+          'confirmed',
+          CURRENT_TIMESTAMP
+        )`,
+        [
+          vacancyId,
+          ...paymentData
+        ]
+      );
+    }
+
+    await clientDb.query(
       `UPDATE vacancies
        SET status = 'paid',
            payment_status = 'paid',
@@ -629,23 +706,25 @@ async function confirmarPagamento(interaction) {
       [vacancyId]
     );
 
-    await pool.query("COMMIT");
+    await clientDb.query("COMMIT");
 
   } catch (error) {
-    await pool.query("ROLLBACK");
+    await clientDb.query("ROLLBACK");
 
-    if (error.code === "23505") {
-      return interaction.editReply(
-        "❌ Este e-mail já foi utilizado em outro pagamento ou esta vaga já possui pagamento registrado."
-      );
-    }
+    console.error("Erro ao confirmar pagamento:", error);
 
-    console.error("Erro ao registrar pagamento:", error);
-    return interaction.editReply("❌ Erro ao salvar o pagamento.");
+    return interaction.editReply(
+      `❌ ${error.message || "Não foi possível confirmar o pagamento."}`
+    );
+
+  } finally {
+    clientDb.release();
   }
 
   const channel = vacancy.channel_id
-    ? await interaction.guild.channels.fetch(vacancy.channel_id).catch(() => null)
+    ? await interaction.guild.channels.fetch(
+        vacancy.channel_id
+      ).catch(() => null)
     : null;
 
   if (channel) {
@@ -659,17 +738,17 @@ async function confirmarPagamento(interaction) {
           .setColor("#16A34A")
           .setTitle("✅ PAGAMENTO CONFIRMADO")
           .setDescription(
-            `Vaga #${vacancyId}\n` +
+            `Vaga: #${vacancyId}\n` +
             `Responsável: ${vacancy.creator_name}\n` +
             `Valor: ${money(vacancy.amount_cents)}`
           )
           .setTimestamp()
       ]
-    });
+    }).catch(console.error);
   }
 
   return interaction.editReply(
-    `✅ Pagamento da vaga #${vacancyId} confirmado.`
+    `✅ Pagamento da vaga #${vacancyId} confirmado!`
   );
 }
 
