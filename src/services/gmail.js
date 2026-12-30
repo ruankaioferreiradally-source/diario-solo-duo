@@ -31,21 +31,34 @@ function getBody(payload) {
   let body = "";
 
   if (payload.body?.data) {
-    body += decodeMessage(payload.body.data);
+    body += decodeMessage(payload.body.data) + "\n";
   }
 
   for (const part of payload.parts || []) {
-    body += "\n" + getBody(part);
+    body += getBody(part) + "\n";
   }
 
   return body;
 }
 
+function limparTexto(html) {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&#39;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 async function buscarTransferencias() {
   const response = await gmail.users.messages.list({
     userId: "me",
-    q: 'from:(todomundo@nubank.com.br) subject:"Você recebeu uma transferência" newer_than:7d',
-    maxResults: 20
+    q: "newer_than:30d from:nubank",
+    maxResults: 50
   });
 
   const messages = response.data.messages || [];
@@ -65,26 +78,18 @@ async function buscarTransferencias() {
       h => h.name.toLowerCase() === "from"
     )?.value || "";
 
-    const subject = headers.find(
-      h => h.name.toLowerCase() === "subject"
-    )?.value || "";
-
-    if (!/todomundo@nubank\.com\.br/i.test(from)) {
+    if (!/@nubank\.com\.br/i.test(from)) {
       continue;
     }
 
-    if (!subject.toLowerCase().includes("você recebeu uma transferência")) {
-      continue;
-    }
-
-    const body = getBody(payload);
+    const body = limparTexto(getBody(payload));
 
     const payerMatch = body.match(
       /Você recebeu uma transferência de (.+?) e o valor já tá na sua conta/i
     );
 
     const amountMatch = body.match(
-      /Valor recebido:\s*R\$\s*([\d.]+,\d{2})/i
+      /Valor recebido:\s*R\$\s*([\d.,]+)/i
     );
 
     if (!payerMatch || !amountMatch) {
@@ -92,8 +97,19 @@ async function buscarTransferencias() {
     }
 
     const amountCents = Number(
-      amountMatch[1].replace(/\./g, "").replace(",", "")
+      amountMatch[1]
+        .replace(/\./g, "")
+        .replace(",", "")
     );
+
+    // Aceitar somente valores entre R$ 1,00 e R$ 200,00
+    if (
+      !Number.isSafeInteger(amountCents) ||
+      amountCents < 100 ||
+      amountCents > 20000
+    ) {
+      continue;
+    }
 
     transferencias.push({
       messageId: message.id,
@@ -102,6 +118,10 @@ async function buscarTransferencias() {
       internalDate: result.data.internalDate
     });
   }
+
+  console.log(
+    `Gmail: ${transferencias.length} transferência(s) identificada(s).`
+  );
 
   return transferencias;
 }
