@@ -16,6 +16,18 @@ const gmail = google.gmail({
   auth: oauth2Client
 });
 
+const CONFIG = {
+  remetentePermitido: /@nubank\.com\.br/i,
+  valorMinimo: 100,
+  valorMaximo: 20000,
+  diasBusca: 30,
+  maxResultados: 100
+};
+
+// =========================================
+// DECODIFICAÇÃO
+// =========================================
+
 function decodeMessage(data) {
   if (!data) return "";
 
@@ -41,8 +53,12 @@ function getBody(payload) {
   return body;
 }
 
-function limparTexto(html) {
-  return html
+// =========================================
+// LIMPEZA DO TEXTO
+// =========================================
+
+function limparTexto(texto) {
+  return texto
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<[^>]*>/g, " ")
@@ -50,111 +66,200 @@ function limparTexto(html) {
     .replace(/&amp;/gi, "&")
     .replace(/&#39;/gi, "'")
     .replace(/&quot;/gi, '"')
+    .replace(/&#(\d+);/g, (_, n) =>
+      String.fromCharCode(Number(n))
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// =========================================
+// NORMALIZAÇÃO
+// =========================================
+
+function normalizarNome(nome) {
+  return nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
 
 function converterValor(valor) {
-  const normalizado = valor.replace(/\./g, "").replace(",", ".");
-  return Math.round(Number(normalizado) * 100);
+  if (!valor) return null;
+
+  let normalizado = valor.trim().replace(/[^\d.,]/g, "");
+
+  if (normalizado.includes(",")) {
+    normalizado = normalizado
+      .replace(/\./g, "")
+      .replace(",", ".");
+  }
+
+  const numero = Number(normalizado);
+
+  if (!Number.isFinite(numero)) return null;
+
+  return Math.round(numero * 100);
 }
 
-function identificarBancoOrigem(body) {
-  const texto = body.normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+// =========================================
+// IDENTIFICAÇÃO DA TRANSFERÊNCIA
+// =========================================
 
-  const bancos = [
-    { nome: "Banco Inter", termos: ["banco inter", "inter pagamentos"] },
-    { nome: "Mercado Pago", termos: ["mercado pago", "mercadopago"] },
-    { nome: "Caixa Econômica Federal", termos: ["caixa economica federal", "caixa"] },
-    { nome: "Banco do Brasil", termos: ["banco do brasil"] },
-    { nome: "Itaú", termos: ["itau"] },
-    { nome: "Bradesco", termos: ["bradesco"] },
-    { nome: "Santander", termos: ["santander"] },
-    { nome: "PicPay", termos: ["picpay"] },
-    { nome: "C6 Bank", termos: ["c6 bank"] },
-    { nome: "PagBank", termos: ["pagbank", "pagseguro"] },
-    { nome: "Neon", termos: ["neon pagamentos"] },
-    { nome: "Sicoob", termos: ["sicoob"] },
-    { nome: "Sicredi", termos: ["sicredi"] },
-    { nome: "Nubank", termos: ["nubank"] }
+function extrairPagador(body) {
+  const padroes = [
+    /Você recebeu uma transferência de (.+?) e o valor já tá na sua conta/i,
+    /Você recebeu uma transferência de (.+?)(?:\.|,|$)/i
   ];
 
-  for (const banco of bancos) {
-    if (banco.termos.some(termo => texto.includes(termo))) {
-      return banco.nome;
+  for (const padrao of padroes) {
+    const resultado = body.match(padrao);
+
+    if (resultado?.[1]) {
+      return resultado[1].trim();
     }
   }
 
-  return "Banco não identificado";
+  return null;
 }
 
+function extrairValor(body) {
+  const padroes = [
+    /Valor recebido:\s*R\$\s*([\d.,]+)/i,
+    /Valor da transferência:\s*R\$\s*([\d.,]+)/i
+  ];
+
+  for (const padrao of padroes) {
+    const resultado = body.match(padrao);
+
+    if (resultado?.[1]) {
+      return converterValor(resultado[1]);
+    }
+  }
+
+  return null;
+}
+
+// =========================================
+// DATA
+// =========================================
+
+function formatarData(timestamp) {
+  const data = new Date(timestamp);
+
+  return {
+    date: data.toLocaleDateString("pt-BR", {
+      timeZone: "America/Bahia"
+    }),
+
+    time: data.toLocaleTimeString("pt-BR", {
+      timeZone: "America/Bahia",
+      hour: "2-digit",
+      minute: "2-digit"
+    })
+  };
+}
+
+// =========================================
+// BUSCAR TRANSFERÊNCIAS
+// =========================================
+
 async function buscarTransferencias() {
-  const response = await gmail.users.messages.list({
-    userId: "me",
-    q: "newer_than:30d from:nubank",
-    maxResults: 50
-  });
-
-  const messages = response.data.messages || [];
   const transferencias = [];
+  const idsProcessados = new Set();
 
-  for (const message of messages) {
-    const result = await gmail.users.messages.get({
+  let pageToken = undefined;
+
+  for (let pagina = 0; pagina < 5; pagina++) {
+    const response = await gmail.users.messages.list({
       userId: "me",
-      id: message.id,
-      format: "full"
+      q: `newer_than:${CONFIG.diasBusca}d from:nubank`,
+      maxResults: CONFIG.maxResultados,
+      pageToken
     });
 
-    const payload = result.data.payload;
-    const headers = payload.headers || [];
+    const messages = response.data.messages || [];
 
-    const from = headers.find(
-      h => h.name.toLowerCase() === "from"
-    )?.value || "";
+    for (const message of messages) {
+      if (!message.id || idsProcessados.has(message.id)) {
+        continue;
+      }
 
-    if (!/@nubank\.com\.br/i.test(from)) continue;
+      idsProcessados.add(message.id);
 
-    const body = limparTexto(getBody(payload));
+      const result = await gmail.users.messages.get({
+        userId: "me",
+        id: message.id,
+        format: "full"
+      });
 
-    const payerMatch = body.match(
-      /Você recebeu uma transferência de (.+?) e o valor já tá na sua conta/i
-    );
+      const payload = result.data.payload;
 
-    const amountMatch = body.match(
-      /Valor recebido:\s*R\$\s*([\d.,]+)/i
-    );
+      const headers = payload?.headers || [];
 
-    if (!payerMatch || !amountMatch) continue;
+      const from = headers.find(
+        h => h.name?.toLowerCase() === "from"
+      )?.value || "";
 
-    const amountCents = converterValor(amountMatch[1]);
+      // Confere o remetente do e-mail.
+      if (!CONFIG.remetentePermitido.test(from)) {
+        continue;
+      }
 
-    if (
-      !Number.isSafeInteger(amountCents) ||
-      amountCents < 100 ||
-      amountCents > 20000
-    ) continue;
+      const body = limparTexto(getBody(payload));
 
-    const timestamp = Number(result.data.internalDate);
+      const payer = extrairPagador(body);
+      const amountCents = extrairValor(body);
 
-    transferencias.push({
-      messageId: message.id,
-      payer: payerMatch[1].trim(),
-      amountCents,
-      amount: (amountCents / 100).toFixed(2),
-      bankOrigin: identificarBancoOrigem(body),
-      bankDestination: "Nubank",
-      date: new Date(timestamp).toLocaleDateString("pt-BR", {
-        timeZone: "America/Bahia"
-      }),
-      time: new Date(timestamp).toLocaleTimeString("pt-BR", {
-        timeZone: "America/Bahia",
-        hour: "2-digit",
-        minute: "2-digit"
-      }),
-      internalDate: timestamp
-    });
+      if (!payer || !amountCents) {
+        continue;
+      }
+
+      if (
+        !Number.isSafeInteger(amountCents) ||
+        amountCents < CONFIG.valorMinimo ||
+        amountCents > CONFIG.valorMaximo
+      ) {
+        continue;
+      }
+
+      const timestamp = Number(result.data.internalDate);
+
+      if (!Number.isFinite(timestamp) || timestamp <= 0) {
+        continue;
+      }
+
+      const dataFormatada = formatarData(timestamp);
+
+      transferencias.push({
+        messageId: message.id,
+
+        payer: payer,
+        payerNormalized: normalizarNome(payer),
+
+        amountCents,
+        amount: (amountCents / 100).toFixed(2),
+
+        bankOrigin: "Não identificado",
+        bankDestination: "Nubank",
+
+        sender: from,
+
+        date: dataFormatada.date,
+        time: dataFormatada.time,
+
+        internalDate: timestamp,
+
+        status: "pending"
+      });
+    }
+
+    pageToken = response.data.nextPageToken;
+
+    if (!pageToken) break;
   }
 
   console.log(
@@ -164,6 +269,11 @@ async function buscarTransferencias() {
   return transferencias;
 }
 
+// =========================================
+// EXPORTAÇÕES
+// =========================================
+
 module.exports = {
-  buscarTransferencias
+  buscarTransferencias,
+  normalizarNome
 };
