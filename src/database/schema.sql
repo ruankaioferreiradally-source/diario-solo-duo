@@ -78,6 +78,12 @@ CREATE TABLE IF NOT EXISTS app_settings (
 ALTER TABLE app_settings
 ADD COLUMN IF NOT EXISTS setting_value TEXT;
 
+ALTER TABLE app_settings
+ADD COLUMN IF NOT EXISTS setting_key VARCHAR(100);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_app_settings_setting_key
+ON app_settings (setting_key);
+
 -- =========================================
 -- VAGAS
 -- =========================================
