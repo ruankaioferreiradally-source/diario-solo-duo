@@ -132,3 +132,86 @@ CREATE INDEX IF NOT EXISTS idx_match_players_match ON match_players(match_id);
 CREATE INDEX IF NOT EXISTS idx_tickets_user_status ON tickets(discord_user_id, status);
 CREATE INDEX IF NOT EXISTS idx_ticket_messages_ticket ON ticket_messages(ticket_id);
 CREATE INDEX IF NOT EXISTS idx_blacklist_discord_active ON blacklist(discord_id, active);
+
+-- =====================================
+-- SISTEMA DE VAGAS
+-- =====================================
+
+CREATE TABLE IF NOT EXISTS vacancies (
+    id SERIAL PRIMARY KEY,
+
+    mode VARCHAR(10) NOT NULL
+        CHECK (mode IN ('solo', 'duo')),
+
+    creator_discord_id VARCHAR(32) NOT NULL,
+    creator_name VARCHAR(100) NOT NULL,
+    creator_nick VARCHAR(100) NOT NULL,
+
+    partner_name VARCHAR(100),
+    partner_nick VARCHAR(100),
+
+    amount_cents INTEGER NOT NULL
+        CHECK (amount_cents > 0),
+
+    channel_id VARCHAR(32) UNIQUE,
+
+    status VARCHAR(30) NOT NULL DEFAULT 'awaiting_payment'
+        CHECK (status IN (
+            'awaiting_payment',
+            'paid',
+            'cancelled',
+            'completed'
+        )),
+
+    payment_status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (payment_status IN (
+            'pending',
+            'paid',
+            'rejected'
+        )),
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    paid_at TIMESTAMP,
+
+    CHECK (
+        (mode = 'solo'
+            AND partner_name IS NULL
+            AND partner_nick IS NULL)
+        OR
+        (mode = 'duo'
+            AND partner_name IS NOT NULL
+            AND partner_nick IS NOT NULL)
+    )
+);
+
+-- =====================================
+-- REGISTRO DE PAGAMENTOS
+-- =====================================
+
+CREATE TABLE IF NOT EXISTS payments (
+    id SERIAL PRIMARY KEY,
+
+    vacancy_id INTEGER NOT NULL UNIQUE
+        REFERENCES vacancies(id),
+
+    gmail_message_id VARCHAR(255) NOT NULL UNIQUE,
+
+    payer_name VARCHAR(150) NOT NULL,
+    amount_cents INTEGER NOT NULL,
+
+    bank_destination VARCHAR(50) DEFAULT 'Nubank',
+
+    payment_date TIMESTAMP,
+    confirmed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    status VARCHAR(20) NOT NULL DEFAULT 'confirmed'
+);
+
+CREATE INDEX IF NOT EXISTS idx_vacancies_status
+ON vacancies(status);
+
+CREATE INDEX IF NOT EXISTS idx_vacancies_creator
+ON vacancies(creator_discord_id);
+
+CREATE INDEX IF NOT EXISTS idx_payments_vacancy
+ON payments(vacancy_id);
