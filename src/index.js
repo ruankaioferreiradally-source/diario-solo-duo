@@ -559,64 +559,47 @@ async function confirmarPagamento(interaction) {
     );
   }
 
-  const clientDb = await pool.connect();
-
+  let clientDb;
   let vacancy;
+  let transactionStarted = false;
 
   try {
+    clientDb = await pool.connect();
+
+    await clientDb.query("BEGIN");
+    transactionStarted = true;
+
     const vacancyResult = await clientDb.query(
-      "SELECT * FROM vacancies WHERE id = $1",
+      `SELECT *
+       FROM vacancies
+       WHERE id = $1
+       FOR UPDATE`,
       [vacancyId]
     );
 
     vacancy = vacancyResult.rows[0];
-
-  } finally {
-    clientDb.release();
-  }
-
-  if (!vacancy) {
-    return interaction.editReply("❌ Vaga não encontrada.");
-  }
-
-  if (vacancy.payment_status === "paid") {
-    return interaction.editReply(
-      "⚠️ Esta vaga já está marcada como paga."
-    );
-  }
-
-  const payerMatches =
-    normalizarNome(transfer.payer) ===
-    normalizarNome(vacancy.creator_name);
-
-  const amountMatches =
-    Number(transfer.amountCents) ===
-    Number(vacancy.amount_cents);
-
-  if (!payerMatches || !amountMatches) {
-    return interaction.editReply(
-      "⚠️ Pagamento encaminhado para análise manual.\n" +
-      "Nome ou valor não corresponde aos dados da vaga. " +
-      "Nenhuma confirmação foi realizada."
-    );
-  }
-
-  try {
-    await clientDb.query("BEGIN");
-
-    const lockedVacancy = await clientDb.query(
-      "SELECT * FROM vacancies WHERE id = $1 FOR UPDATE",
-      [vacancyId]
-    );
-
-    vacancy = lockedVacancy.rows[0];
 
     if (!vacancy) {
       throw new Error("Vaga não encontrada.");
     }
 
     if (vacancy.payment_status === "paid") {
-      throw new Error("Esta vaga já foi paga.");
+      throw new Error("Esta vaga já está marcada como paga.");
+    }
+
+    const payerMatches =
+      normalizarNome(transfer.payer) ===
+      normalizarNome(vacancy.creator_name);
+
+    const amountMatches =
+      Number(transfer.amountCents) ===
+      Number(vacancy.amount_cents);
+
+    if (!payerMatches || !amountMatches) {
+      throw new Error(
+        "Nome ou valor não corresponde aos dados da vaga. " +
+        "Nenhuma confirmação foi realizada."
+      );
     }
 
     const usedEmail = await clientDb.query(
@@ -636,10 +619,29 @@ async function confirmarPagamento(interaction) {
       );
     }
 
-    const existingPayment = await clientDb.query(
-      `SELECT id, status
+    const confirmedPayment = await clientDb.query(
+      `SELECT id
        FROM payments
        WHERE vacancy_id = $1
+       AND status = 'confirmed'
+       LIMIT 1
+       FOR UPDATE`,
+      [vacancyId]
+    );
+
+    if (confirmedPayment.rows.length) {
+      throw new Error(
+        "Já existe um pagamento confirmado para esta vaga."
+      );
+    }
+
+    const manualPayment = await clientDb.query(
+      `SELECT id
+       FROM payments
+       WHERE vacancy_id = $1
+       AND status = 'manual_review'
+       ORDER BY id DESC
+       LIMIT 1
        FOR UPDATE`,
       [vacancyId]
     );
@@ -652,13 +654,7 @@ async function confirmarPagamento(interaction) {
       transfer.internalDate
     ];
 
-    if (existingPayment.rows.length) {
-      if (existingPayment.rows[0].status !== "manual_review") {
-        throw new Error(
-          "Já existe um pagamento registrado para esta vaga."
-        );
-      }
-
+    if (manualPayment.rows.length) {
       await clientDb.query(
         `UPDATE payments
          SET gmail_message_id = $1,
@@ -669,7 +665,10 @@ async function confirmarPagamento(interaction) {
              status = 'confirmed',
              confirmed_at = CURRENT_TIMESTAMP
          WHERE id = $6`,
-        [...paymentData, existingPayment.rows[0].id]
+        [
+          ...paymentData,
+          manualPayment.rows[0].id
+        ]
       );
 
     } else {
@@ -707,18 +706,33 @@ async function confirmarPagamento(interaction) {
     );
 
     await clientDb.query("COMMIT");
+    transactionStarted = false;
 
   } catch (error) {
-    await clientDb.query("ROLLBACK");
+    if (clientDb && transactionStarted) {
+      try {
+        await clientDb.query("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("Erro no rollback:", rollbackError);
+      }
+    }
 
     console.error("Erro ao confirmar pagamento:", error);
+
+    if (error.code === "23505") {
+      return interaction.editReply(
+        "❌ Este pagamento já foi registrado ou utilizado."
+      );
+    }
 
     return interaction.editReply(
       `❌ ${error.message || "Não foi possível confirmar o pagamento."}`
     );
 
   } finally {
-    clientDb.release();
+    if (clientDb) {
+      clientDb.release();
+    }
   }
 
   const channel = vacancy.channel_id
