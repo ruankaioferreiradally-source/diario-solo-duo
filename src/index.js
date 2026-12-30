@@ -424,23 +424,23 @@ const amount = teste
   await interaction.deferReply({ ephemeral: true });
 
   const result = await pool.query(
-    `INSERT INTO vacancies (
-      mode, creator_discord_id, creator_name, creator_nick,
-      partner_name, partner_nick, amount_cents
-    )
-    VALUES ($1, $2, $3, $4, $5, $6, $7)
-    RETURNING id`,
-    [
-      modo,
-      interaction.user.id,
-      nome,
-      nick,
-      modo === "duo" ? parceiro : null,
-      modo === "duo" ? nickParceiro : null,
-      amount
-    ]
-  );
-
+  `INSERT INTO vacancies (
+    mode, creator_discord_id, creator_name, creator_nick,
+    partner_name, partner_nick, amount_cents, is_test
+  )
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+  RETURNING id`,
+  [
+    modo,
+    interaction.user.id,
+    nome,
+    nick,
+    modo === "duo" ? parceiro : null,
+    modo === "duo" ? nickParceiro : null,
+    amount,
+    teste
+  ]
+);
   const vacancyId = result.rows[0].id;
 
   try {
