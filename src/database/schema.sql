@@ -84,8 +84,6 @@ ADD COLUMN IF NOT EXISTS setting_key VARCHAR(100);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_app_settings_setting_key
 ON app_settings (setting_key);
 
-ALTER TABLE app_settings
-ALTER COLUMN key DROP NOT NULL;
 
 -- =========================================
 -- VAGAS
