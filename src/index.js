@@ -498,7 +498,7 @@ const amount = teste
           ? `**Parceiro:** ${parceiro}\n**Nick do parceiro:** ${nickParceiro}\n`
           : "") +
         `\n**Valor total:** ${money(amount)}\n` +
-        (teste ? "**🧪 VAGA DE TESTE — NÃO REALIZE PAGAMENTO.**\\n" : "") +
+        (teste ? "**🧪 VAGA DE TESTE — NÃO REALIZE PAGAMENTO.**\n" : "") +
         `**Pagamento:** Aguardando confirmação\n\n` +
         `**Chave Pix:** \`${pix}\`\n\n` +
         "O responsável pela vaga é quem realiza o pagamento. " +
