@@ -510,8 +510,10 @@ const amount = teste
     await channel.send({ embeds: [embed] });
 
     return interaction.editReply({
-      content: `✅ Vaga #${vacancyId} criada: ${channel}`
-    });
+  content: teste
+    ? `🧪 Vaga de TESTE #${vacancyId} criada: ${channel}. Não realize pagamento.`
+    : `✅ Vaga #${vacancyId} criada: ${channel}`
+});
 
   } catch (error) {
     console.error("Erro ao criar canal da vaga:", error);
