@@ -445,7 +445,7 @@ const amount = teste
 
   try {
     const channel = await interaction.guild.channels.create({
-      name: `vaga-${String(vacancyId).padStart(3, "0")}-pendente`,
+  name: `vaga-${String(vacancyId).padStart(3, "0")}-${teste ? "teste" : "pendente"}`,
       type: ChannelType.GuildText,
       parent: category.id,
       permissionOverwrites: [
