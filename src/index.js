@@ -587,7 +587,22 @@ async function confirmarPagamento(interaction) {
 
   await interaction.deferReply({ ephemeral: true });
 
-  let transfers;
+const testCheck = await pool.query(
+  "SELECT is_test FROM vacancies WHERE id = $1",
+  [vacancyId]
+);
+
+if (!testCheck.rows.length) {
+  return interaction.editReply("❌ Vaga não encontrada.");
+}
+
+if (testCheck.rows[0].is_test === true) {
+  return interaction.editReply(
+    "🧪 Esta é uma vaga de TESTE. Pagamentos reais não podem ser confirmados nela."
+  );
+}
+
+let transfers;
 
   try {
     transfers = await buscarTransferencias();
