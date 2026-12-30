@@ -54,6 +54,42 @@ function limparTexto(html) {
     .trim();
 }
 
+function converterValor(valor) {
+  const normalizado = valor.replace(/\./g, "").replace(",", ".");
+  return Math.round(Number(normalizado) * 100);
+}
+
+function identificarBancoOrigem(body) {
+  const texto = body.normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+  const bancos = [
+    { nome: "Banco Inter", termos: ["banco inter", "inter pagamentos"] },
+    { nome: "Mercado Pago", termos: ["mercado pago", "mercadopago"] },
+    { nome: "Caixa Econômica Federal", termos: ["caixa economica federal", "caixa"] },
+    { nome: "Banco do Brasil", termos: ["banco do brasil"] },
+    { nome: "Itaú", termos: ["itau"] },
+    { nome: "Bradesco", termos: ["bradesco"] },
+    { nome: "Santander", termos: ["santander"] },
+    { nome: "PicPay", termos: ["picpay"] },
+    { nome: "C6 Bank", termos: ["c6 bank"] },
+    { nome: "PagBank", termos: ["pagbank", "pagseguro"] },
+    { nome: "Neon", termos: ["neon pagamentos"] },
+    { nome: "Sicoob", termos: ["sicoob"] },
+    { nome: "Sicredi", termos: ["sicredi"] },
+    { nome: "Nubank", termos: ["nubank"] }
+  ];
+
+  for (const banco of bancos) {
+    if (banco.termos.some(termo => texto.includes(termo))) {
+      return banco.nome;
+    }
+  }
+
+  return "Banco não identificado";
+}
+
 async function buscarTransferencias() {
   const response = await gmail.users.messages.list({
     userId: "me",
@@ -78,9 +114,7 @@ async function buscarTransferencias() {
       h => h.name.toLowerCase() === "from"
     )?.value || "";
 
-    if (!/@nubank\.com\.br/i.test(from)) {
-      continue;
-    }
+    if (!/@nubank\.com\.br/i.test(from)) continue;
 
     const body = limparTexto(getBody(payload));
 
@@ -92,30 +126,34 @@ async function buscarTransferencias() {
       /Valor recebido:\s*R\$\s*([\d.,]+)/i
     );
 
-    if (!payerMatch || !amountMatch) {
-      continue;
-    }
+    if (!payerMatch || !amountMatch) continue;
 
-    const amountCents = Number(
-      amountMatch[1]
-        .replace(/\./g, "")
-        .replace(",", "")
-    );
+    const amountCents = converterValor(amountMatch[1]);
 
-    // Aceitar somente valores entre R$ 1,00 e R$ 200,00
     if (
       !Number.isSafeInteger(amountCents) ||
       amountCents < 100 ||
       amountCents > 20000
-    ) {
-      continue;
-    }
+    ) continue;
+
+    const timestamp = Number(result.data.internalDate);
 
     transferencias.push({
       messageId: message.id,
       payer: payerMatch[1].trim(),
       amountCents,
-      internalDate: result.data.internalDate
+      amount: (amountCents / 100).toFixed(2),
+      bankOrigin: identificarBancoOrigem(body),
+      bankDestination: "Nubank",
+      date: new Date(timestamp).toLocaleDateString("pt-BR", {
+        timeZone: "America/Bahia"
+      }),
+      time: new Date(timestamp).toLocaleTimeString("pt-BR", {
+        timeZone: "America/Bahia",
+        hour: "2-digit",
+        minute: "2-digit"
+      }),
+      internalDate: timestamp
     });
   }
 
