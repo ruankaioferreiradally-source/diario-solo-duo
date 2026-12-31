@@ -1614,6 +1614,9 @@ await channel.send({
     if (interaction.isButton()) {
       const id = interaction.customId;
 
+      if (interaction.isButton()) {
+  const id = interaction.customId;
+
       if (id.startsWith("lista_jogadores_")) {
         if (!isAdmin(interaction)) {
           return interaction.reply({
