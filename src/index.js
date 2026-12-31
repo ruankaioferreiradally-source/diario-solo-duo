@@ -51,11 +51,32 @@ function isAdmin(interaction) {
   return false;
 }
 
+
 async function getSetting(key, fallback = null) {
   const result = await pool.query(
-    "SELECT value FROM app_settings WHERE key = $1",
+    "SELECT setting_value FROM app_settings WHERE setting_key = $1",
     [key]
   );
+
+  const value = result.rows[0]?.setting_value;
+
+  return value !== undefined && value !== null
+    ? String(value)
+    : fallback;
+}
+
+async function setSetting(key, value) {
+  await pool.query(
+    `INSERT INTO app_settings (setting_key, setting_value)
+     VALUES ($1, $2)
+     ON CONFLICT (setting_key)
+     DO UPDATE SET
+       setting_value = EXCLUDED.setting_value,
+       updated_at = CURRENT_TIMESTAMP`,
+    [key, String(value)]
+  );
+}
+
 
   const value = result.rows[0]?.value;
 
