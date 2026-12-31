@@ -1075,19 +1075,45 @@ client.on("interactionCreate", async interaction => {
       }
 
       // PAINEL DE VAGAS
-      if (command === "painel-vagas") {
-        const embed = new EmbedBuilder()
-          .setColor("#D4AF37")
-          .setTitle("🎮 DIÁRIO SOLO DUO • VAGAS")
-          .setDescription(
-            "Consulte as vagas ou solicite a criação de uma nova.\n\n" +
-            "Use `/criar-vaga` para criar sua vaga.\n" +
-            "Use `/listar-vagas` para consultar as vagas disponíveis."
-          );
+if (command === "painel-vagas") {
+  if (!isAdmin(interaction)) {
+    return interaction.reply({
+      content: "❌ Somente a administração pode publicar o painel.",
+      ephemeral: true
+    });
+  }
 
-        return interaction.reply({ embeds: [embed] });
-      }
+  const canal = interaction.options.getChannel("canal");
 
+  const embed = new EmbedBuilder()
+    .setColor("#D4AF37")
+    .setTitle("🎮 DIÁRIO SOLO DUO • VAGAS")
+    .setDescription(
+      "Solicite sua vaga pelo botão abaixo.\n\n" +
+      "📌 Escolha entre Solo ou Duo.\n" +
+      "📋 Preencha os dados solicitados.\n" +
+      "💰 Aguarde a confirmação da administração."
+    )
+    .setFooter({ text: "DIÁRIO SOLO DUO" });
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId("solicitar_vaga")
+      .setLabel("Solicitar vaga")
+      .setEmoji("🎮")
+      .setStyle(ButtonStyle.Success)
+  );
+
+  await canal.send({
+    embeds: [embed],
+    components: [row]
+  });
+
+  return interaction.reply({
+    content: `✅ Painel de vagas publicado em ${canal}.`,
+    ephemeral: true
+  });
+}
       // CRIAR VAGA
       if (command === "criar-vaga") {
         return criarVaga(interaction);
