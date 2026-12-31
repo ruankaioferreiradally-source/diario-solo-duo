@@ -173,6 +173,11 @@ CREATE TABLE IF NOT EXISTS vacancy_requests (
     resolved_at TIMESTAMP
 );
 
+
+ALTER TABLE vacancy_requests
+ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT FALSE;
+
+
 CREATE UNIQUE INDEX IF NOT EXISTS
 idx_one_pending_request_per_user
 ON vacancy_requests (discord_user_id)
