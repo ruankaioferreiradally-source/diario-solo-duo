@@ -106,6 +106,17 @@ const commands = [
       .addChannelTypes(ChannelType.GuildText)
       .setRequired(true)
   ),
+
+    new SlashCommandBuilder()
+    .setName("resolver-solicitacao")
+    .setDescription("Adiciona os botões para resolver uma solicitação pendente")
+    .addIntegerOption(option =>
+      option
+        .setName("numero")
+        .setDescription("Número da solicitação")
+        .setMinValue(1)
+        .setRequired(true)
+    ),
   
   new SlashCommandBuilder()
     .setName("criar-vaga")
