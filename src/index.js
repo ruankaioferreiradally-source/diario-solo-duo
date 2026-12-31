@@ -1462,6 +1462,82 @@ if (command === "criar-vaga-teste") {
         return executarMensagemMassa(interaction, massId);
       }
 
+      
+      // SOLICITAR VAGA
+      if (id === "solicitar_vaga") {
+        const row = new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId("escolher_vaga_solo")
+            .setLabel("Solo")
+            .setStyle(ButtonStyle.Primary),
+
+          new ButtonBuilder()
+            .setCustomId("escolher_vaga_duo")
+            .setLabel("Duo")
+            .setStyle(ButtonStyle.Success)
+        );
+
+        return interaction.reply({
+          content: "🎮 Escolha a modalidade da sua vaga:",
+          components: [row],
+          ephemeral: true
+        });
+      }
+
+      // ESCOLHER MODALIDADE E ABRIR FORMULÁRIO
+      if (
+        id === "escolher_vaga_solo" ||
+        id === "escolher_vaga_duo"
+      ) {
+        const modo = id.endsWith("solo") ? "solo" : "duo";
+
+        const modal = new ModalBuilder()
+          .setCustomId(`form_vaga_${modo}`)
+          .setTitle(`Solicitar vaga ${modo.toUpperCase()}`);
+
+        const nome = new TextInputBuilder()
+          .setCustomId("creator_name")
+          .setLabel("Nome do responsável")
+          .setStyle(TextInputStyle.Short)
+          .setRequired(true)
+          .setMaxLength(100);
+
+        const nick = new TextInputBuilder()
+          .setCustomId("creator_nick")
+          .setLabel("Nick do responsável no FF")
+          .setStyle(TextInputStyle.Short)
+          .setRequired(true)
+          .setMaxLength(100);
+
+        modal.addComponents(
+          new ActionRowBuilder().addComponents(nome),
+          new ActionRowBuilder().addComponents(nick)
+        );
+
+        if (modo === "duo") {
+          const parceiro = new TextInputBuilder()
+            .setCustomId("partner_name")
+            .setLabel("Nome do parceiro")
+            .setStyle(TextInputStyle.Short)
+            .setRequired(true)
+            .setMaxLength(100);
+
+          const nickParceiro = new TextInputBuilder()
+            .setCustomId("partner_nick")
+            .setLabel("Nick do parceiro no FF")
+            .setStyle(TextInputStyle.Short)
+            .setRequired(true)
+            .setMaxLength(100);
+
+          modal.addComponents(
+            new ActionRowBuilder().addComponents(parceiro),
+            new ActionRowBuilder().addComponents(nickParceiro)
+          );
+        }
+
+        return interaction.showModal(modal);
+      }
+
       // ABRIR TICKET
       if (id === "abrir_ticket") {
         const guild = interaction.guild;
