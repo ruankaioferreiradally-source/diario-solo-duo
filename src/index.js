@@ -69,15 +69,14 @@ async function setSetting(key, value) {
   await pool.query(
     `INSERT INTO app_settings ("key", setting_key, setting_value)
      VALUES ($1, $1, $2)
-     ON CONFLICT (setting_key)
+     ON CONFLICT ("key")
      DO UPDATE SET
-       "key" = EXCLUDED."key",
+       setting_key = EXCLUDED.setting_key,
        setting_value = EXCLUDED.setting_value,
        updated_at = CURRENT_TIMESTAMP`,
     [key, String(value)]
   );
 }
-
 
 function money(cents) {
   return (cents / 100).toLocaleString("pt-BR", {
