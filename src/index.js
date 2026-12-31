@@ -78,24 +78,6 @@ async function setSetting(key, value) {
 }
 
 
-  const value = result.rows[0]?.value;
-
-  return value !== undefined
-    ? String(value)
-    : fallback;
-}
-
-async function setSetting(key, value) {
-  await pool.query(
-    `INSERT INTO app_settings (key, value)
-     VALUES ($1, $2::jsonb)
-     ON CONFLICT (key)
-     DO UPDATE SET
-       value = EXCLUDED.value,
-       updated_at = CURRENT_TIMESTAMP`,
-    [key, JSON.stringify(String(value))]
-  );
-}
 
 function money(cents) {
   return (cents / 100).toLocaleString("pt-BR", {
