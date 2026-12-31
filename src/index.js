@@ -1127,6 +1127,85 @@ if (command === "painel-vagas") {
     ephemeral: true
   });
 }
+      
+      // RESOLVER SOLICITAÇÃO PENDENTE
+      if (command === "resolver-solicitacao") {
+        if (!isAdmin(interaction)) {
+          return interaction.reply({
+            content: "❌ Comando exclusivo da administração.",
+            ephemeral: true
+          });
+        }
+
+        const requestId = interaction.options.getInteger("numero");
+
+        const result = await pool.query(
+          `SELECT *
+           FROM vacancy_requests
+           WHERE id = $1 AND status = 'pending'`,
+          [requestId]
+        );
+
+        if (!result.rows.length) {
+          return interaction.reply({
+            content: "❌ Solicitação não encontrada ou já resolvida.",
+            ephemeral: true
+          });
+        }
+
+        const request = result.rows[0];
+
+        const channel = await interaction.guild.channels
+          .fetch(request.channel_id)
+          .catch(() => null);
+
+        if (!channel) {
+          return interaction.reply({
+            content: "❌ O canal desta solicitação não foi encontrado.",
+            ephemeral: true
+          });
+        }
+
+        const adminRow = new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`solicitacao_confirmar_${request.id}`)
+            .setLabel("Confirmar vaga")
+            .setEmoji("✅")
+            .setStyle(ButtonStyle.Success),
+
+          new ButtonBuilder()
+            .setCustomId(`solicitacao_cancelar_${request.id}`)
+            .setLabel("Cancelar solicitação")
+            .setEmoji("❌")
+            .setStyle(ButtonStyle.Danger)
+        );
+
+        const embed = new EmbedBuilder()
+          .setColor("#D4AF37")
+          .setTitle(`📋 SOLICITAÇÃO DE VAGA #${request.id}`)
+          .addFields(
+            { name: "Modalidade", value: request.mode.toUpperCase(), inline: true },
+            { name: "Responsável", value: request.creator_name, inline: true },
+            { name: "Nick", value: request.creator_nick, inline: true },
+            ...(request.mode === "duo" ? [
+              { name: "Parceiro", value: request.partner_name, inline: true },
+              { name: "Nick do parceiro", value: request.partner_nick, inline: true }
+            ] : []),
+            { name: "Valor", value: money(request.amount_cents), inline: true },
+            { name: "Status", value: "Aguardando análise da administração" }
+          );
+
+        await channel.send({
+          embeds: [embed],
+          components: [adminRow]
+        });
+
+        return interaction.reply({
+          content: `✅ Botões publicados no canal ${channel}.`,
+          ephemeral: true
+        });
+      }
+
       // CRIAR VAGA
       if (command === "criar-vaga") {
         return criarVaga(interaction);
