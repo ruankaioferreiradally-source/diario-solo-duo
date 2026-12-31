@@ -1550,25 +1550,41 @@ if (interaction.isModalSubmit()) {
         [channel.id, request.id]
       );
 
-      await channel.send({
-        embeds: [
-          new EmbedBuilder()
-            .setColor("#D4AF37")
-            .setTitle(`📋 SOLICITAÇÃO DE VAGA #${request.id}`)
-            .addFields(
-              { name: "Modalidade", value: modo.toUpperCase(), inline: true },
-              { name: "Responsável", value: nome, inline: true },
-              { name: "Nick", value: nick, inline: true },
-              ...(modo === "duo" ? [
-                { name: "Parceiro", value: parceiro, inline: true },
-                { name: "Nick do parceiro", value: nickParceiro, inline: true }
-              ] : []),
-              { name: "Valor", value: money(amount), inline: true },
-              { name: "Status", value: "Aguardando análise da administração" }
-            )
-            .setFooter({ text: `Solicitante: ${interaction.user.tag}` })
-        ]
-      });
+      
+const adminRow = new ActionRowBuilder().addComponents(
+  new ButtonBuilder()
+    .setCustomId(`solicitacao_confirmar_${request.id}`)
+    .setLabel("Confirmar vaga")
+    .setEmoji("✅")
+    .setStyle(ButtonStyle.Success),
+
+  new ButtonBuilder()
+    .setCustomId(`solicitacao_cancelar_${request.id}`)
+    .setLabel("Cancelar solicitação")
+    .setEmoji("❌")
+    .setStyle(ButtonStyle.Danger)
+);
+
+await channel.send({
+  embeds: [
+    new EmbedBuilder()
+      .setColor("#D4AF37")
+      .setTitle(`📋 SOLICITAÇÃO DE VAGA #${request.id}`)
+      .addFields(
+        { name: "Modalidade", value: modo.toUpperCase(), inline: true },
+        { name: "Responsável", value: nome, inline: true },
+        { name: "Nick", value: nick, inline: true },
+        ...(modo === "duo" ? [
+          { name: "Parceiro", value: parceiro, inline: true },
+          { name: "Nick do parceiro", value: nickParceiro, inline: true }
+        ] : []),
+        { name: "Valor", value: money(amount), inline: true },
+        { name: "Status", value: "Aguardando análise da administração" }
+      )
+      .setFooter({ text: `Solicitante: ${interaction.user.tag}` })
+  ],
+  components: [adminRow]
+});
 
       return interaction.editReply(
         `✅ Sua solicitação foi enviada!\nAcompanhe pelo canal ${channel}.`
