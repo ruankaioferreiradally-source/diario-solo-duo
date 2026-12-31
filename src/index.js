@@ -1419,6 +1419,179 @@ if (command === "criar-vaga-teste") {
       }
     }
 
+ // ==================================
+ // RECEBER FORMULÁRIO DE SOLICITAÇÃO DE VAGA
+ // ==================================
+
+if (interaction.isModalSubmit()) {
+  const id = interaction.customId;
+
+  if (id === "form_vaga_solo" || id === "form_vaga_duo") {
+    const modo = id.endsWith("solo") ? "solo" : "duo";
+
+    const nome = interaction.fields.getTextInputValue("creator_name").trim();
+    const nick = interaction.fields.getTextInputValue("creator_nick").trim();
+
+    const parceiro = modo === "duo"
+      ? interaction.fields.getTextInputValue("partner_name").trim()
+      : null;
+
+    const nickParceiro = modo === "duo"
+      ? interaction.fields.getTextInputValue("partner_nick").trim()
+      : null;
+
+    if (!validName(nome) || !validName(nick) ||
+        (modo === "duo" &&
+        (!validName(parceiro) || !validName(nickParceiro)))) {
+      return interaction.reply({
+        content: "❌ Confira os dados informados e tente novamente.",
+        ephemeral: true
+      });
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+
+    const categoryId = await getSetting("vacancy_category_id");
+    const category = categoryId
+      ? await interaction.guild.channels.fetch(categoryId).catch(() => null)
+      : null;
+
+    if (!category || category.type !== ChannelType.GuildCategory) {
+      return interaction.editReply(
+        "❌ A categoria das vagas não está configurada."
+      );
+    }
+
+    const priceKey = modo === "solo" ? "price_solo" : "price_duo";
+    const amount = Number(await getSetting(priceKey));
+
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      return interaction.editReply(
+        "❌ O preço desta modalidade não está configurado."
+      );
+    }
+
+    let request;
+
+    try {
+      const result = await pool.query(
+        `INSERT INTO vacancy_requests (
+          discord_user_id, guild_id, mode,
+          creator_name, creator_nick,
+          partner_name, partner_nick, amount_cents
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        RETURNING id`,
+        [
+          interaction.user.id,
+          interaction.guild.id,
+          modo,
+          nome,
+          nick,
+          parceiro,
+          nickParceiro,
+          amount
+        ]
+      );
+
+      request = result.rows[0];
+
+    } catch (error) {
+      if (error.code === "23505") {
+        return interaction.editReply(
+          "⚠️ Você já possui uma solicitação de vaga pendente."
+        );
+      }
+
+      throw error;
+    }
+
+    let channel;
+
+    try {
+      channel = await interaction.guild.channels.create({
+        name: `vaga-pendente-${request.id}`,
+        type: ChannelType.GuildText,
+        parent: category.id,
+        permissionOverwrites: [
+          {
+            id: interaction.guild.roles.everyone.id,
+            deny: [PermissionsBitField.Flags.ViewChannel]
+          },
+          {
+            id: interaction.user.id,
+            allow: [
+              PermissionsBitField.Flags.ViewChannel,
+              PermissionsBitField.Flags.SendMessages,
+              PermissionsBitField.Flags.ReadMessageHistory
+            ]
+          },
+          {
+            id: client.user.id,
+            allow: [
+              PermissionsBitField.Flags.ViewChannel,
+              PermissionsBitField.Flags.SendMessages,
+              PermissionsBitField.Flags.ManageChannels,
+              PermissionsBitField.Flags.ReadMessageHistory
+            ]
+          },
+          ...[...ADMIN_ROLE_IDS].map(roleId => ({
+            id: roleId,
+            allow: [
+              PermissionsBitField.Flags.ViewChannel,
+              PermissionsBitField.Flags.SendMessages,
+              PermissionsBitField.Flags.ReadMessageHistory
+            ]
+          }))
+        ]
+      });
+
+      await pool.query(
+        "UPDATE vacancy_requests SET channel_id = $1 WHERE id = $2",
+        [channel.id, request.id]
+      );
+
+      await channel.send({
+        embeds: [
+          new EmbedBuilder()
+            .setColor("#D4AF37")
+            .setTitle(`📋 SOLICITAÇÃO DE VAGA #${request.id}`)
+            .addFields(
+              { name: "Modalidade", value: modo.toUpperCase(), inline: true },
+              { name: "Responsável", value: nome, inline: true },
+              { name: "Nick", value: nick, inline: true },
+              ...(modo === "duo" ? [
+                { name: "Parceiro", value: parceiro, inline: true },
+                { name: "Nick do parceiro", value: nickParceiro, inline: true }
+              ] : []),
+              { name: "Valor", value: money(amount), inline: true },
+              { name: "Status", value: "Aguardando análise da administração" }
+            )
+            .setFooter({ text: `Solicitante: ${interaction.user.tag}` })
+        ]
+      });
+
+      return interaction.editReply(
+        `✅ Sua solicitação foi enviada!\nAcompanhe pelo canal ${channel}.`
+      );
+
+    } catch (error) {
+      await pool.query(
+        `UPDATE vacancy_requests
+         SET status = 'cancelled', resolved_at = CURRENT_TIMESTAMP
+         WHERE id = $1`,
+        [request.id]
+      ).catch(console.error);
+
+      if (channel) {
+        await channel.delete().catch(console.error);
+      }
+
+      throw error;
+    }
+  }
+}
+
     // ==================================
     // BOTÕES
     // ==================================
