@@ -95,9 +95,16 @@ const commands = [
     .setDescription("Envia o painel de suporte"),
 
   new SlashCommandBuilder()
-    .setName("painel-vagas")
-    .setDescription("Envia o painel público de vagas"),
-
+  .setName("painel-vagas")
+  .setDescription("Envia o painel público de vagas")
+  .addChannelOption(option =>
+    option
+      .setName("canal")
+      .setDescription("Canal onde o painel será publicado")
+      .addChannelTypes(ChannelType.GuildText)
+      .setRequired(true)
+  ),
+  
   new SlashCommandBuilder()
     .setName("criar-vaga")
     .setDescription("Cria uma vaga Solo ou Duo")
