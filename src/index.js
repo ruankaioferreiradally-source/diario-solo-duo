@@ -1614,8 +1614,180 @@ await channel.send({
     if (interaction.isButton()) {
       const id = interaction.customId;
 
-      if (interaction.isButton()) {
-  const id = interaction.customId;
+            // CONFIRMAR OU CANCELAR SOLICITAÇÃO DE VAGA
+      if (
+        id.startsWith("solicitacao_confirmar_") ||
+        id.startsWith("solicitacao_cancelar_")
+      ) {
+        if (!isAdmin(interaction)) {
+          return interaction.reply({
+            content: "❌ Somente a administração pode resolver solicitações.",
+            ephemeral: true
+          });
+        }
+
+        const confirmar = id.startsWith("solicitacao_confirmar_");
+        const requestId = Number(id.split("_").pop());
+
+        if (!Number.isSafeInteger(requestId) || requestId <= 0) {
+          return interaction.reply({
+            content: "❌ ID da solicitação inválido.",
+            ephemeral: true
+          });
+        }
+
+        await interaction.deferUpdate();
+
+        const db = await pool.connect();
+        let request;
+        let vacancyId;
+
+        try {
+          await db.query("BEGIN");
+
+          const result = await db.query(
+            `SELECT *
+             FROM vacancy_requests
+             WHERE id = $1
+             FOR UPDATE`,
+            [requestId]
+          );
+
+          request = result.rows[0];
+
+          if (!request || request.status !== "pending") {
+            throw new Error("Esta solicitação já foi resolvida ou não existe.");
+          }
+
+          if (confirmar) {
+            const created = await db.query(
+              `INSERT INTO vacancies (
+                mode,
+                creator_discord_id,
+                creator_name,
+                creator_nick,
+                partner_name,
+                partner_nick,
+                amount_cents,
+                is_test,
+                channel_id
+              )
+              VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, $8)
+              RETURNING id`,
+              [
+                request.mode,
+                request.discord_user_id,
+                request.creator_name,
+                request.creator_nick,
+                request.partner_name,
+                request.partner_nick,
+                request.amount_cents,
+                interaction.channel.id
+              ]
+            );
+
+            vacancyId = created.rows[0].id;
+
+            await db.query(
+              `UPDATE vacancy_requests
+               SET status = 'confirmed',
+                   vacancy_id = $1,
+                   resolved_at = CURRENT_TIMESTAMP
+               WHERE id = $2`,
+              [vacancyId, requestId]
+            );
+          } else {
+            await db.query(
+              `UPDATE vacancy_requests
+               SET status = 'cancelled',
+                   resolved_at = CURRENT_TIMESTAMP
+               WHERE id = $1`,
+              [requestId]
+            );
+          }
+
+          await db.query("COMMIT");
+
+        } catch (error) {
+          await db.query("ROLLBACK").catch(console.error);
+
+          console.error("Erro ao resolver solicitação:", error);
+
+          return interaction.followUp({
+            content: `❌ ${error.message}`,
+            ephemeral: true
+          });
+        } finally {
+          db.release();
+        }
+
+        try {
+          if (confirmar) {
+            await interaction.channel.setName(
+              `vaga-${String(vacancyId).padStart(3, "0")}`
+            );
+
+            const pix = await getSetting(
+              "pix_key",
+              "Chave não configurada"
+            );
+
+            const embed = new EmbedBuilder()
+              .setColor("#D4AF37")
+              .setTitle(`🎮 VAGA #${vacancyId} • ${request.mode.toUpperCase()}`)
+              .setDescription(
+                `**Responsável:** ${request.creator_name}\n` +
+                `**Nick:** ${request.creator_nick}\n` +
+                (request.mode === "duo"
+                  ? `**Parceiro:** ${request.partner_name}\n` +
+                    `**Nick do parceiro:** ${request.partner_nick}\n`
+                  : "") +
+                `\n**Valor total:** ${money(request.amount_cents)}\n` +
+                `**Pagamento:** Aguardando confirmação\n\n` +
+                `**Chave Pix:** \`${pix}\`\n\n` +
+                "O responsável pela vaga é quem realiza o pagamento. " +
+                "O parceiro da modalidade Duo não paga outro valor."
+              )
+              .setFooter({ text: "DIÁRIO SOLO DUO" })
+              .setTimestamp();
+
+            await interaction.channel.send({ embeds: [embed] });
+
+            await interaction.message.edit({
+              content: `✅ Solicitação confirmada! Vaga oficial #${vacancyId}.`,
+              components: []
+            });
+
+            return interaction.followUp({
+              content: `✅ Vaga #${vacancyId} criada com sucesso.`,
+              ephemeral: true
+            });
+          }
+
+          await interaction.channel.setName(
+            `solicitacao-cancelada-${requestId}`
+          );
+
+          await interaction.message.edit({
+            content: "❌ Solicitação cancelada pela administração.",
+            components: []
+          });
+
+          return interaction.followUp({
+            content: "✅ Solicitação cancelada. O histórico foi preservado.",
+            ephemeral: true
+          });
+
+        } catch (error) {
+          console.error("Erro ao atualizar canal da solicitação:", error);
+
+          return interaction.followUp({
+            content:
+              "⚠️ A solicitação foi resolvida no banco, mas houve um erro ao atualizar o canal. Verifique o canal e o registro antes de tentar novamente.",
+            ephemeral: true
+          });
+        }
+      }
 
       if (id.startsWith("lista_jogadores_")) {
         if (!isAdmin(interaction)) {
