@@ -1093,6 +1093,14 @@ client.once("ready", async () => {
 
     console.log("Banco verificado e comandos registrados.");
 
+        // Iniciar painel administrativo.
+    try {
+      const { startAdminPanel } = require("../admin-panel/server");
+      await startAdminPanel();
+    } catch (panelError) {
+      console.error("Erro ao iniciar painel administrativo:", panelError);
+    }
+
   } catch (error) {
     console.error("Erro na inicialização:", error);
   }
