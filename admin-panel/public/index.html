@@ -1,0 +1,119 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b1220">
+  <title>DIÁRIO | SOLO DUO — Painel</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="login-screen" id="login-screen">
+    <section class="login-card">
+      <div class="brand-mark">DS</div>
+      <p class="eyebrow">ÁREA RESTRITA</p>
+      <h1>Painel Administrativo</h1>
+      <p class="muted">DIÁRIO | SOLO DUO</p>
+
+      <form id="login-form">
+        <label for="email">E-mail ou usuário</label>
+        <input id="email" name="email" autocomplete="username" required>
+
+        <label for="password">Senha</label>
+        <input id="password" name="password" type="password"
+          autocomplete="current-password" required>
+
+        <button type="submit">Entrar no painel</button>
+        <p id="login-message" role="status"></p>
+      </form>
+
+      <p class="security-note">
+        Acesso exclusivo para usuários autorizados.
+      </p>
+    </section>
+  </main>
+
+  <div class="app-shell" id="app-shell" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <span class="brand-mark small">DS</span>
+        <div><strong>DIÁRIO</strong><small>SOLO DUO</small></div>
+      </div>
+
+      <nav aria-label="Menu principal">
+        <p class="nav-caption">GERENCIAMENTO</p>
+        <a class="nav-link active" href="#inicio">⌂ <span>Visão geral</span></a>
+        <a class="nav-link" href="#bot">◈ <span>Configurações do bot</span></a>
+        <a class="nav-link" href="#regras">▤ <span>Regras e mensagens</span></a>
+        <a class="nav-link" href="#vagas">▣ <span>Vagas</span></a>
+        <a class="nav-link" href="#pagamentos">◇ <span>Pagamentos</span></a>
+
+        <p class="nav-caption">ADMINISTRAÇÃO</p>
+        <a class="nav-link" href="#equipe">♙ <span>Administradores</span></a>
+        <a class="nav-link" href="#historico">◷ <span>Histórico de ações</span></a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span class="status-dot"></span> Estrutura do painel
+      </div>
+    </aside>
+
+    <section class="main-area">
+      <header class="topbar">
+        <button class="menu-button" id="menu-button">☰</button>
+        <div>
+          <span class="eyebrow">ADMINISTRAÇÃO</span>
+          <h2>Visão geral</h2>
+        </div>
+        <span class="user-chip">Administrador</span>
+      </header>
+
+      <main class="content" id="inicio">
+        <div class="welcome">
+          <div>
+            <p class="eyebrow">CENTRAL DE CONTROLE</p>
+            <h1>Bem-vindo ao painel.</h1>
+            <p class="muted">Gerencie o DIÁRIO | SOLO DUO em um só lugar.</p>
+          </div>
+          <span class="status-pill">● Interface inicial</span>
+        </div>
+
+        <div class="stats-grid">
+          <article class="stat-card">
+            <span>STATUS DO BOT</span>
+            <strong>—</strong>
+            <small>Conexão será integrada</small>
+          </article>
+          <article class="stat-card">
+            <span>VAGAS PENDENTES</span>
+            <strong>—</strong>
+            <small>Dados do PostgreSQL</small>
+          </article>
+          <article class="stat-card">
+            <span>ADMINISTRADORES</span>
+            <strong>—</strong>
+            <small>Contas autorizadas</small>
+          </article>
+        </div>
+
+        <section class="section-card">
+          <p class="eyebrow">PRÓXIMAS ETAPAS</p>
+          <h3>Base do painel criada</h3>
+          <p class="muted">
+            Esta é apenas a estrutura visual. O login ainda não autentica
+            usuários e nenhuma configuração do bot é alterada por esta tela.
+          </p>
+          <ul>
+            <li>Implementar autenticação segura no servidor.</li>
+            <li>Conectar permissões e sessões ao PostgreSQL.</li>
+            <li>Integrar cada módulo à API do bot.</li>
+          </ul>
+        </section>
+      </main>
+    </section>
+  </div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
