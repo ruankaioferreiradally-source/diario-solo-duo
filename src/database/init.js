@@ -7,6 +7,18 @@ async function initializeDatabase() {
   const schema = fs.readFileSync(schemaPath, "utf8");
 
   await pool.query(schema);
+  
+  // Inicializar tabelas do painel administrativo.
+const adminSchemaPath = path.join(
+  __dirname,
+  "../../admin-panel/schema.sql"
+);
+
+const adminSchema = fs.readFileSync(adminSchemaPath, "utf8");
+
+await pool.query(adminSchema);
+
+console.log("BANCO DO PAINEL ADMINISTRATIVO: OK");
 
   const result = await pool.query(`
     SELECT
