@@ -1,0 +1,117 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080e19">
+  <title>Configuração inicial | DIÁRIO SOLO DUO</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="login-screen">
+    <section class="login-card">
+      <div class="brand-mark">DS</div>
+
+      <p class="eyebrow">CONFIGURAÇÃO INICIAL</p>
+      <h1>Criar conta do dono</h1>
+      <p class="muted">
+        Cadastre a conta principal do painel administrativo.
+      </p>
+
+      <form id="setup-form">
+        <label for="username">Nome de usuário</label>
+        <input
+          id="username"
+          name="username"
+          minlength="3"
+          maxlength="80"
+          pattern="[a-zA-Z0-9_.-]+"
+          autocomplete="username"
+          required
+        >
+
+        <label for="password">Senha</label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          minlength="12"
+          maxlength="128"
+          autocomplete="new-password"
+          required
+        >
+
+        <label for="bootstrap-secret">Código de configuração</label>
+        <input
+          id="bootstrap-secret"
+          name="bootstrapSecret"
+          type="password"
+          autocomplete="off"
+          required
+        >
+
+        <button type="submit" id="setup-button">
+          Criar conta do dono
+        </button>
+
+        <p id="setup-message" role="status"></p>
+      </form>
+
+      <p class="security-note">
+        Configuração exclusiva. O código secreto não será salvo no navegador.
+      </p>
+    </section>
+  </main>
+
+  <script>
+    "use strict";
+
+    const form = document.getElementById("setup-form");
+    const message = document.getElementById("setup-message");
+    const button = document.getElementById("setup-button");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      button.disabled = true;
+      message.textContent = "Criando conta...";
+
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+      const bootstrapSecret =
+        document.getElementById("bootstrap-secret").value;
+
+      try {
+        const response = await fetch("/api/setup/owner", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            username,
+            password,
+            bootstrapSecret
+          })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "Não foi possível criar a conta.");
+        }
+
+        form.reset();
+        message.textContent =
+          "Conta criada com sucesso! Agora você pode entrar no painel.";
+
+      } catch (error) {
+        message.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
