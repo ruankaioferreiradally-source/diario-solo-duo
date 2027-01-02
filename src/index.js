@@ -117,6 +117,46 @@ const commands = [
         .setMinValue(1)
         .setRequired(true)
     ),
+
+    new SlashCommandBuilder()
+    .setName("criar-solicitacao-teste")
+    .setDescription("Cria uma solicitação de vaga para teste")
+    .addStringOption(o =>
+      o.setName("modo")
+        .setDescription("Modalidade da vaga")
+        .setRequired(true)
+        .addChoices(
+          { name: "Solo", value: "solo" },
+          { name: "Duo", value: "duo" }
+        )
+    )
+    .addStringOption(o =>
+      o.setName("nome")
+        .setDescription("Nome do responsável")
+        .setRequired(true)
+    )
+    .addStringOption(o =>
+      o.setName("nick")
+        .setDescription("Nick do responsável")
+        .setRequired(true)
+    )
+    .addIntegerOption(o =>
+      o.setName("valor_centavos")
+        .setDescription("Valor de teste em centavos")
+        .setMinValue(1)
+        .setMaxValue(20000)
+        .setRequired(true)
+    )
+    .addStringOption(o =>
+      o.setName("parceiro")
+        .setDescription("Nome do parceiro (somente Duo)")
+        .setRequired(false)
+    )
+    .addStringOption(o =>
+      o.setName("nick_parceiro")
+        .setDescription("Nick do parceiro (somente Duo)")
+        .setRequired(false)
+    ),
   
   new SlashCommandBuilder()
     .setName("criar-vaga")
